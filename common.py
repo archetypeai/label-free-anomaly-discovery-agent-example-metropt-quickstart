@@ -31,6 +31,9 @@ FILES = {
     "B": ("2020-07-01", "2020-07-22"),
     "C": ("2020-03-01", "2020-03-22"),
 }
+# The next three weeks the agent sees, for Stage 2b's check only: a stretch none of A-C
+# covers. Reports #2 and #3 fall in it; Stage 4 reads that, nothing before it.
+NEXT = {"D": ("2020-05-20", "2020-06-10")}
 
 # The operator's failure reports, quoted from the MetroPT-3 dataset page (Davari, Veloso,
 # Ribeiro & Gama, 2021; https://doi.org/10.24432/C5VW3R; CC BY 4.0). Read only by Stage 4.

@@ -27,10 +27,11 @@
 | 0 | download MetroPT-3 (218 MB) | ~5 s |
 | 1a–1c | check the raw data, prepare the three input files, check them against `od`'s rules | ~3 s |
 | 2 | **Discover:** `od` on the platform, one batch session per file | ~1.5 min |
+| 2b | *optional:* pin a review budget in the agent (`contamination`), check it on the next three weeks | ~2 min |
 | 3 | **Review** (this example's code, not the agent): `od`'s flagged hours as episodes, described from the sensor data | ~1 s |
 | 4 | **Grade** (this example's code): open the maintenance reports and compare | ~1 s |
 
-  Only Stage 2 is the agent. Stages 0–1 prepare its input; Stages 3–4 are post-processing
+  Only Stage 2 (and 2b) is the agent. Stages 0–1 prepare its input; Stages 3–4 are post-processing
   of its output, run on your computer.
 
 - **Result:** both reported leaks in the data are found. Leak #4 is the top-ranked hour of
@@ -197,16 +198,17 @@ python prep/preflight.py          # 1c: the files against od's rules, read-only
     A: 2020-04-04 .. 2020-04-25  144,719 rows (16.7 days of data) in 41 continuous pieces
     B: 2020-07-01 .. 2020-07-22  147,518 rows (17.1 days of data) in 47 continuous pieces
     C: 2020-03-01 .. 2020-03-22  152,515 rows (17.7 days of data) in 37 continuous pieces
+    D: 2020-05-20 .. 2020-06-10  130,509 rows (15.1 days of data) in 29 continuous pieces
   ```
-  The files keep raw units: `od` z-scores what it needs, on the file it scores.
+  D, the next three weeks, is only for Stage 2b's check. The files keep raw units: `od` z-scores what it needs, on the file it scores.
 - **1c** checks each file the way `od` will read it: a timestamp column and the 7
   channels, no label column, finite values, strictly increasing 10 s timestamps, no
-  frozen stretch left, and enough gap-free windows for LOF. **Expect:** `18 PASS, 0 WARN,
-  0 FAIL, 3 INFO`, the INFO lines being the LOF neighbourhood size: K = 20% of a file's
+  frozen stretch left, and enough gap-free windows for LOF. **Expect:** `24 PASS, 0 WARN,
+  0 FAIL, 4 INFO` (D included), the INFO lines being the LOF neighbourhood size: K = 20% of a file's
   windows, about 75, so an episode longer than ~75 hours would form its own neighbourhood
   and hide.
 
-**Writes:** `data/prepared/metropt_{A,B,C}.csv` and `prepare_report.json`. No label is read.
+**Writes:** `data/prepared/metropt_{A,B,C,D}.csv` and `prepare_report.json`. No label is read.
 
 #### The input files
 
@@ -291,7 +293,7 @@ C: 423 windows, 29 invalid (cross a gap), 18 over 1.5
 **Writes:** `eval_out/discover/od-metropt_<file>.csv`:
 `finish_timestamp, start_timestamp, predicted_label, invalid, anomaly_score`. A window
 that crosses a gap is `invalid` and has no score. `predicted_label` is `anomaly` when the
-score is over `od`'s default 1.5.
+score is over 1.5, the line `od`'s default `contamination` draws (below).
 
 Rerunning a file gives the same label on every window; scores differ by up to ~4×10⁻⁶
 (the arithmetic of the platform's GPU), so a rerun's file may not be byte-identical.
@@ -299,7 +301,7 @@ Rerunning a file gives the same label on every window; scores differ by up to ~4
 #### How the settings were chosen
 
 Four values are set in the copy of `od` (its `overrides`); everything else is `od`'s
-default, the threshold included.
+default, `contamination` included.
 
 | value | here | why |
 |---|---|---|
@@ -309,7 +311,25 @@ default, the threshold included.
 | `step_size` | 360 | no overlap: each hour is scored once, and the windows stay independent for LOF |
 
 **`od`'s defaults, unchanged:**
-- `threshold` 1.5: a window scoring above it is labelled `anomaly`.
+- `contamination` `"auto"`: a window scoring above 1.5 is labelled `anomaly`.
+
+**`contamination`: where `od` draws the line.** `od` has no `threshold` value (a copy that
+sets one is refused: `has no value named threshold`). The line between `normal` and
+`anomaly` comes from `contamination`, a setting of the Local Outlier Factor detector inside
+`od` (scikit-learn's name): the share of the data you expect to be anomalies. It moves the
+line only; the scores stay the same.
+
+| `contamination` | where the line is | here |
+|---|---|---|
+| `"auto"` (the default) | a fixed score of 1.5 | 55 / 27 / 18 hours flagged in A / B / C: a different share in each file |
+| a number, e.g. `0.013` | the score that leaves that share of the file's windows above it | the top 1.3% of each file's hours, about 5 a file, wherever that falls (2.93 in A, 3.20 in B, 4.15 in C) |
+
+`od` fits its detector on the file it scores, so a number applies per file: `0.013` is "in
+every file, the 1.3% least ordinary hours". Despite the name, it is not a claim that 1.3%
+of the data is faulty; [Stage 2b](#stage-2b-optional-pin-a-review-budget-in-the-agent) uses
+it as a review budget. A number also flags its share whatever the file: a quiet stretch
+still gets its 1.3%, a stretch with a long fault gets no more. With `"auto"` the count
+follows the scores instead.
 - Neighbours: K = 20% of the file's valid windows, at least 5, at most 100, never more
   than a third (here K ≈ 75).
 - Distance and features: L1 distance; Omega 1.5 embeddings reduced to 5 components per
@@ -332,10 +352,81 @@ last.
   long still stands out (Stage 1c prints that limit).
 - **Within the encoder's limits:** 16 to 1,024 samples per window.
 
+### Stage 2b (optional): pin a review budget in the agent
+
+```sh
+python run/operating_point.py --episodes-per-week 1
+python run/operating_point.py --contamination 0.02    # or a share you chose yourself
+```
+
+Stage 3 can cut its list to a review budget after the fact. This stage puts the budget in
+the agent instead, so its own `anomaly` labels follow it, and anything that reads them (an
+alert, a dashboard) gets the budget with no post-processing. The budget becomes
+`contamination`, the one value `od` has for where its line is (above):
+
+1. **Choose,** on your computer: on A, B and C, already scored by Stage 2, raise the share
+   in steps of 0.1% and stop at the first that gives more episodes a week than the budget;
+   the share before it is the one. `od`'s scores don't depend on `contamination`, so this
+   needs no run.
+2. **Pin,** on the platform: a copy of `od` with Stage 2's values plus that
+   `contamination`, a package and a batch deployment, in Stage 2's project.
+3. **Check,** on the platform: one session on D, the next three weeks, which no stage has
+   scored. D's episodes, from the agent's own labels, against the budget: `held` or `NOT
+   held`. A share fixes how many hours are labelled, not how many episodes they form, so
+   only a new stretch can say whether the budget carries over.
+
+**Expect** (the choice, from Stage 2's scores):
+
+```
+budget 1 a week over 9.0 weeks of A, B and C: at most 9.0 episodes
+  contamination 0.013 (the top 1.3% of each file's hours): 9 episodes (1.00 a week); 0.014 would give 10
+  per file: A 4 episodes over 2.93, B 3 episodes over 3.20, C 2 episodes over 4.15
+  od's default (auto, over 1.5): 21 episodes
+```
+
+**Expect** (the check on D, production, 2026-12-03, ~2 min):
+
+```
+D: 2020-05-20 to 2020-06-10, never scored before; contamination 0.013 puts its bar at 2.79
+  5 windows labelled anomaly in 5 episodes, 1.67 a week; labels disagreeing with score > 2.790: 0
+  at od's default (auto, over 1.5) the same scores give 7 episodes
+budget: 5 episode(s) in 3.0 weeks = 1.67 a week, against 1 set on A, B and C: NOT held: set it on more weeks, or lower the budget
+  1. Tue Jun 02 18:51 -> Tue Jun 02 19:50   1 h  peak 4.38
+  2. Mon Jun 01 14:57 -> Mon Jun 01 15:57   1 h  peak 3.44
+  3. Wed Jun 03 09:49 -> Wed Jun 03 10:49   1 h  peak 3.35
+  4. Sat May 30 05:14 -> Sat May 30 06:14   1 h  peak 3.24
+  5. Sat May 23 09:11 -> Sat May 23 10:11   1 h  peak 2.97
+```
+
+**The agent labels at the pinned share:** every label is the score against D's own bar,
+2.79, the top 1.3% of its hours. **The budget did not hold:** the 5 hours are 5 separate
+episodes, 1.67 a week against 1. In A, B and C the flagged hours came in clumps (13 hours
+in 9 episodes); in D none touches another. A share fixes how many hours are labelled, not
+how many episodes they make, and three weeks is a short stretch to judge a rate on. Set the
+budget on more weeks, or leave margin: the share 0.5 a week chooses, 0.005, gives D 2
+episodes, within 1 a week. D's scores are in hand, so this needs no new run.
+
+Then `python run/grade.py` adds a File D section: whether reported leaks #2 and #3, which
+fall in D, are among the agent's episodes:
+
+```
+=== File D (Stage 2b): 2020-05-20 to 2020-06-10, 338 valid hours, contamination 0.013 pinned in the agent, 5 episodes, 2 reported failures
+  report #2 (air leak, 2020-05-29 23:30 .. 2020-05-30 06:00): 7 hours; AUROC 0.611; in the agent's episode 4 of 5
+  report #3 (air leak, 2020-06-05 10:00 .. 2020-06-07 14:30): 45 hours; AUROC 0.448; not in the agent's episodes
+  episodes: 5, 1 match a report, 4 not reported
+```
+
+Leak #2 is in the list: episode 4 is its last hour. Leak #3 is not, and no setting would
+put it there: its 45 hours score no higher than an ordinary hour (AUROC 0.448; its best
+hour ranks 135th of 338), so `od` doesn't see it in D at all. A budget chooses which of
+`od`'s flags a person reads; it can't add a fault `od` doesn't score. **Writes:** `out/operating_point_state.json`
+(the ids), `eval_out/operating_point/od-metropt_D.csv` and `operating_point.json`.
+
 ### Stage 3: Review
 
 ```sh
 python run/review.py                     # --top 5 episodes per file
+python run/review.py --episodes-per-week 1   # or: as many as a review budget allows
 ```
 
 **Not part of the agent.** This is this example's own post-processing, run on your
@@ -375,6 +466,32 @@ File C's episodes also form a sequence: loaded 63% on Mar 6, 47% on Mar 9, 39% o
 then 77% and 82% on Mar 11–12. That looks like something building up, a question for the
 machine's operators rather than a finding.
 
+**A review budget.** `od` has no normal period to set a false-alarm rate on, and it fits
+a new detector on every file, so a threshold carries no fixed meaning from one file to
+the next. What does carry over is how much a person can look at. Say it as episodes a
+week, and Stage 3 keeps that many of the top-ranked episodes over the file's span (three
+weeks here, rounded down) in place of `--top`. This leaves the agent as it is; [Stage
+2b](#stage-2b-optional-pin-a-review-budget-in-the-agent) puts the budget in the agent:
+
+```sh
+python run/review.py --episodes-per-week 1
+python run/grade.py                      # which reported leaks made the list
+```
+
+| review budget | episodes to review (A / B / C, of 9 / 7 / 5) | leak #1 (file A) | leak #4 (file B) |
+|---|---|---|---|
+| 0.5 a week | 1 / 1 / 1 | not in the list | episode 1 |
+| **1 a week** | 3 / 3 / 3 | **episode 2** | **episode 1** |
+| 2 a week | 6 / 6 / 5 (all) | episode 2 | episode 1 |
+| 3 a week | all 9 / 7 / 5 | episode 2 | episode 1 |
+
+One episode a week, 9 to read in nine weeks of data instead of 21, finds both leaks.
+Half that misses leak #1: file A's top episode is Apr 12, the unreported one with the
+leak's signature (below). The budget only decides which flags a person reads; `od`'s
+labels don't change, and an episode still needs a window over its 1.5. Every row was
+chosen after seeing the reports, so treat the table as how to read a budget, not as a
+budget to adopt: set yours from the time someone actually has.
+
 **Writes:** `eval_out/review/review.md` (the table a person would read) and `review.json`.
 
 ### Stage 4: Grade
@@ -392,15 +509,18 @@ that reads the reports.
 Per file: the **AUROC** of the reported leak's hours against all other hours (the chance
 that a leak hour outranks an ordinary one: 1.0 is perfect, 0.5 is chance), the ranks the
 leak's hours reached, and the first flag. A leak builds before anyone reports it, so a flag up to `--lead-h` (24) hours before
-the report's start counts as early. Then each Stage 3 episode as matching a report or not.
+the report's start counts as early. Then whether each leak made Stage 3's review list
+(its `--top` 5, or its budget), and each episode as matching a report or not.
 **Expect** (each file's summary; the episodes follow it):
 
 ```
 === File A: 2020-04-04 to 2020-04-25, 375 valid hours, 1 reported failure
   report #1 (air leak, 2020-04-18 00:00 .. 2020-04-18 23:59): 23 hours; AUROC 0.974; ranks [3, 4, 7, 10, 11, 13, 14, 15] ...; 23/23 flagged; first flag 2.3 h after the reported start
+  report #1: in the review list, as episode 2 of 5
   episodes: 9, 1 match a report, 8 not reported (31 flagged hours)
 === File B: 2020-07-01 to 2020-07-22, 376 valid hours, 1 reported failure
   report #4 (air leak, 2020-07-15 14:30 .. 2020-07-15 19:00): 4 hours; AUROC 0.997; ranks [1, 2, 5, 6]; 4/4 flagged; first flag 13.2 h before the reported start
+  report #4: in the review list, as episode 1 of 5
   episodes: 7, 2 match a report, 5 not reported (9 flagged hours)
 === File C: 2020-03-01 to 2020-03-22, 394 valid hours, 0 reported failures
   episodes: 5, 0 match a report, 5 not reported (18 flagged hours)
@@ -465,7 +585,12 @@ python run/cleanup.py --yes    # deletes it
 
 Sessions (cancelled first if still going), the deployment (stopped first), the package,
 the copy of `od`, then the project if nothing else is left in it. Uploaded files stay. An
-object already gone counts as done, so a rerun finishes an interrupted cleanup.
+object already gone counts as done, so a rerun finishes an interrupted cleanup. Stage 2b's
+objects are in their own state file:
+
+```sh
+python run/cleanup.py --state out/operating_point_state.json --yes
+```
 
 ## Results
 
@@ -479,6 +604,8 @@ another deployment gave the same labels, episodes and grades, with scores within
 | 4 | leak #1: AUROC, hours flagged, first flag | 0.974; 23 of 23; 2.3 h after the report's start |
 | 4 | leak #4: AUROC, hours flagged, first flag | 0.997 (top 2 hours of the file); 4 of 4; **13.2 h before** the report's start |
 | 4 | flagged hours not in a report (A / B / C) | 31 / 9 / 18, several with a leak's signature |
+| 3–4 | review budget of 1 episode a week: episodes to read; leaks among them | 9 of 21; both |
+| 2b | the same budget pinned as `contamination` 0.013, on D (next three weeks) | 5 episodes, 1.67 a week: **not held**; leak #2 in the list, leak #3 not seen by `od` (AUROC 0.448) |
 
 ## What this says about the Label-Free Anomaly Discovery Agent
 
@@ -486,7 +613,8 @@ another deployment gave the same labels, episodes and grades, with scores within
   tuning: one pass over a file found both reported leaks, one of them half a day early.
 - **Its output is a ranking for a person, not a verdict.** It always finds something.
   Here that something is often worth a look, an unreported episode with a leak's exact
-  signature, but deciding needs someone who knows the machine.
+  signature, but deciding needs someone who knows the machine. So the setting that
+  matters is how much of the ranking a person reads: a review budget, not a threshold.
 - **It needs anomalies to be rare in the file.** Files of three weeks with leaks of 4–24
   hours suit it. A file that is mostly fault would hide the fault from it; Stage 1c prints
   the limit.
@@ -502,6 +630,7 @@ another deployment gave the same labels, episodes and grades, with scores within
 | `prep/download.py` | Stage 0 |
 | `prep/preflight_raw.py`, `prep/prepare.py`, `prep/preflight.py` | Stages 1a, 1b, 1c |
 | `run/discover.py` | Stage 2, the platform run |
+| `run/operating_point.py` | Stage 2b: a review budget as `od`'s `contamination`, pinned and checked on D |
 | `run/review.py`, `run/grade.py` | Stages 3 and 4: post-processing of the agent's output, local |
 | `run/cleanup.py` | deletes what Stage 2 made |
 | `data/prepared/` | the three files (Stage 1b) |

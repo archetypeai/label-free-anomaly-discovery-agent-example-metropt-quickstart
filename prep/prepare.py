@@ -8,10 +8,10 @@
    gap. Nothing is interpolated across one.
 2. Frozen-logger stretches (every channel unchanged for 30 min or more) are cut out: a
    data-quality rule, decided without looking at any report.
-3. Files A, B and C are cut by date (common.FILES), in raw units: od z-scores each
+3. Files A, B and C are cut by date (common.FILES), and D for Stage 2b (common.NEXT), in raw units: od z-scores each
    feature itself, fitted on the file it scores.
 
-Writes data/prepared/metropt_{A,B,C}.csv (timestamp in epoch seconds + 7 channels) and
+Writes data/prepared/metropt_{A,B,C,D}.csv (timestamp in epoch seconds + 7 channels) and
 data/prepared/prepare_report.json. No label is read.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common import (CHANNELS, FILES, FROZEN_ROWS, MAX_FILL, PREPARED, RAW, STEP_S, prepared_file,  # noqa: E402
+from common import (CHANNELS, FILES, FROZEN_ROWS, MAX_FILL, NEXT, PREPARED, RAW, STEP_S, prepared_file,  # noqa: E402
                     rel, write_json)
 
 
@@ -57,7 +57,7 @@ def main() -> int:
 
     PREPARED.mkdir(parents=True, exist_ok=True)
     report = {"step_s": STEP_S, "channels": CHANNELS, "frozen_rows_cut": int(frozen.sum()), "files": {}}
-    for name, (lo, hi) in FILES.items():
+    for name, (lo, hi) in {**FILES, **NEXT}.items():
         d = g.loc[lo:pd.Timestamp(hi) - pd.Timedelta(seconds=1)].copy()
         t = d.index.to_series()
         pieces = int((t.diff() != pd.Timedelta(seconds=STEP_S)).sum())

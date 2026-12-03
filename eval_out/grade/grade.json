@@ -35,7 +35,8 @@
       36
      ],
      "flagged": 23,
-     "first_flag_h": 2.26
+     "first_flag_h": 2.26,
+     "reviewed_as": 2
     }
    ],
    "episodes": [
@@ -45,6 +46,7 @@
      "end": "Sun Apr 12 23:44",
      "hours": 12,
      "peak": 3.875,
+     "reviewed": true,
      "report": null
     },
     {
@@ -53,6 +55,7 @@
      "end": "Sun Apr 19 01:15",
      "hours": 24,
      "peak": 3.0,
+     "reviewed": true,
      "report": 1
     },
     {
@@ -61,6 +64,7 @@
      "end": "Sun Apr 19 03:42",
      "hours": 1,
      "peak": 2.586,
+     "reviewed": true,
      "report": null
     },
     {
@@ -69,6 +73,7 @@
      "end": "Sun Apr 12 05:44",
      "hours": 1,
      "peak": 2.538,
+     "reviewed": true,
      "report": null
     },
     {
@@ -77,6 +82,7 @@
      "end": "Mon Apr 06 11:58",
      "hours": 2,
      "peak": 2.296,
+     "reviewed": true,
      "report": null
     },
     {
@@ -85,6 +91,7 @@
      "end": "Tue Apr 07 03:08",
      "hours": 12,
      "peak": 2.029,
+     "reviewed": false,
      "report": null
     },
     {
@@ -93,6 +100,7 @@
      "end": "Sat Apr 04 03:32",
      "hours": 1,
      "peak": 1.806,
+     "reviewed": false,
      "report": null
     },
     {
@@ -101,6 +109,7 @@
      "end": "Wed Apr 15 22:15",
      "hours": 1,
      "peak": 1.654,
+     "reviewed": false,
      "report": null
     },
     {
@@ -109,6 +118,7 @@
      "end": "Thu Apr 16 11:09",
      "hours": 1,
      "peak": 1.544,
+     "reviewed": false,
      "report": null
     }
    ]
@@ -128,7 +138,8 @@
       6
      ],
      "flagged": 4,
-     "first_flag_h": -13.16
+     "first_flag_h": -13.16,
+     "reviewed_as": 1
     }
    ],
    "episodes": [
@@ -138,6 +149,7 @@
      "end": "Wed Jul 15 17:20",
      "hours": 17,
      "peak": 5.254,
+     "reviewed": true,
      "report": 4
     },
     {
@@ -146,6 +158,7 @@
      "end": "Wed Jul 08 19:50",
      "hours": 2,
      "peak": 4.539,
+     "reviewed": true,
      "report": null
     },
     {
@@ -154,6 +167,7 @@
      "end": "Tue Jul 14 03:09",
      "hours": 2,
      "peak": 4.119,
+     "reviewed": true,
      "report": null
     },
     {
@@ -162,6 +176,7 @@
      "end": "Wed Jul 15 19:22",
      "hours": 1,
      "peak": 3.198,
+     "reviewed": true,
      "report": 4
     },
     {
@@ -170,6 +185,7 @@
      "end": "Fri Jul 17 08:28",
      "hours": 3,
      "peak": 2.124,
+     "reviewed": true,
      "report": null
     },
     {
@@ -178,6 +194,7 @@
      "end": "Wed Jul 08 21:50",
      "hours": 1,
      "peak": 2.021,
+     "reviewed": false,
      "report": null
     },
     {
@@ -186,6 +203,7 @@
      "end": "Mon Jul 06 16:30",
      "hours": 1,
      "peak": 1.874,
+     "reviewed": false,
      "report": null
     }
    ]
@@ -199,6 +217,7 @@
      "end": "Thu Mar 12 12:49",
      "hours": 13,
      "peak": 4.548,
+     "reviewed": true,
      "report": null
     },
     {
@@ -207,6 +226,7 @@
      "end": "Wed Mar 11 06:18",
      "hours": 1,
      "peak": 2.966,
+     "reviewed": true,
      "report": null
     },
     {
@@ -215,6 +235,7 @@
      "end": "Fri Mar 06 23:34",
      "hours": 2,
      "peak": 2.675,
+     "reviewed": true,
      "report": null
     },
     {
@@ -223,6 +244,7 @@
      "end": "Mon Mar 09 08:16",
      "hours": 1,
      "peak": 2.062,
+     "reviewed": true,
      "report": null
     },
     {
@@ -231,9 +253,34 @@
      "end": "Tue Mar 10 08:18",
      "hours": 1,
      "peak": 1.582,
+     "reviewed": true,
      "report": null
     }
    ]
   }
+ },
+ "operating_point": {
+  "file": "D",
+  "contamination": 0.013,
+  "reports": [
+   {
+    "report": 2,
+    "start": "2020-05-29 23:30",
+    "end": "2020-05-30 06:00",
+    "leak_windows": 7,
+    "auroc": 0.611,
+    "episode": 4
+   },
+   {
+    "report": 3,
+    "start": "2020-06-05 10:00",
+    "end": "2020-06-07 14:30",
+    "leak_windows": 45,
+    "auroc": 0.448,
+    "episode": null
+   }
+  ],
+  "episodes": 5,
+  "episodes_matching": 1
  }
 }

@@ -18,14 +18,14 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common import CHANNELS, FILES, FROZEN_ROWS, STEP_S, WINDOW, Report, prepared_file, rel  # noqa: E402
+from common import CHANNELS, FILES, FROZEN_ROWS, NEXT, STEP_S, WINDOW, Report, prepared_file, rel  # noqa: E402
 
 MIN_WINDOWS = 50          # LOF with K = 20% of windows needs enough of them to mean anything
 
 
 def main() -> int:
     r = Report("Stage 1c: the prepared files")
-    for name in FILES:
+    for name in {**FILES, **NEXT}:
         p = prepared_file(name)
         if not p.exists():
             r.add("FAIL", name, f"{rel(p)} missing: run prep/prepare.py")

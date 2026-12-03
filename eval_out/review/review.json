@@ -10,7 +10,8 @@
    "under_load": 0.88,
    "stands_out": "DV_pressure level +91, TP2 level +22, H1 level -22",
    "start_epoch": 1586691890,
-   "end_epoch": 1586735080
+   "end_epoch": 1586735080,
+   "reviewed": true
   },
   {
    "rank": 2,
@@ -22,7 +23,8 @@
    "under_load": 0.85,
    "stands_out": "DV_pressure level +101, H1 level -22, TP2 level +20",
    "start_epoch": 1587172540,
-   "end_epoch": 1587258930
+   "end_epoch": 1587258930,
+   "reviewed": true
   },
   {
    "rank": 3,
@@ -34,7 +36,8 @@
    "under_load": 0.11,
    "stands_out": "Reservoirs spread +15, TP3 spread +15, H1 spread +3",
    "start_epoch": 1587264140,
-   "end_epoch": 1587267730
+   "end_epoch": 1587267730,
+   "reviewed": true
   },
   {
    "rank": 4,
@@ -46,7 +49,8 @@
    "under_load": 0.12,
    "stands_out": "Reservoirs spread +10, TP3 spread +10, Oil_temperature spread +3",
    "start_epoch": 1586666690,
-   "end_epoch": 1586670280
+   "end_epoch": 1586670280,
+   "reviewed": true
   },
   {
    "rank": 5,
@@ -58,7 +62,8 @@
    "under_load": 0.07,
    "stands_out": "H1 level -5, Reservoirs spread +4, TP3 spread +4",
    "start_epoch": 1586167130,
-   "end_epoch": 1586174320
+   "end_epoch": 1586174320,
+   "reviewed": true
   },
   {
    "rank": 6,
@@ -67,7 +72,8 @@
    "start_epoch": 1586185710,
    "end_epoch": 1586228900,
    "hours": 12,
-   "peak": 2.029
+   "peak": 2.029,
+   "reviewed": false
   },
   {
    "rank": 7,
@@ -76,7 +82,8 @@
    "start_epoch": 1585967540,
    "end_epoch": 1585971130,
    "hours": 1,
-   "peak": 1.806
+   "peak": 1.806,
+   "reviewed": false
   },
   {
    "rank": 8,
@@ -85,7 +92,8 @@
    "start_epoch": 1586985330,
    "end_epoch": 1586988920,
    "hours": 1,
-   "peak": 1.654
+   "peak": 1.654,
+   "reviewed": false
   },
   {
    "rank": 9,
@@ -94,7 +102,8 @@
    "start_epoch": 1587031750,
    "end_epoch": 1587035340,
    "hours": 1,
-   "peak": 1.544
+   "peak": 1.544,
+   "reviewed": false
   }
  ],
  "B": [
@@ -108,7 +117,8 @@
    "under_load": 0.46,
    "stands_out": "Motor_current spread -19, H1 level -6, TP2 level +5",
    "start_epoch": 1594772430,
-   "end_epoch": 1594833620
+   "end_epoch": 1594833620,
+   "reviewed": true
   },
   {
    "rank": 2,
@@ -120,7 +130,8 @@
    "under_load": 0.38,
    "stands_out": "TP3 spread +48, Reservoirs spread +48, Reservoirs level -17",
    "start_epoch": 1594230610,
-   "end_epoch": 1594237800
+   "end_epoch": 1594237800,
+   "reviewed": true
   },
   {
    "rank": 3,
@@ -132,7 +143,8 @@
    "under_load": 0.06,
    "stands_out": "TP3 spread +18, Reservoirs spread +18, Reservoirs level -15",
    "start_epoch": 1594688950,
-   "end_epoch": 1594696140
+   "end_epoch": 1594696140,
+   "reviewed": true
   },
   {
    "rank": 4,
@@ -144,7 +156,8 @@
    "under_load": 0.13,
    "stands_out": "TP3 spread +31, Reservoirs spread +30, Reservoirs level -14",
    "start_epoch": 1594837350,
-   "end_epoch": 1594840940
+   "end_epoch": 1594840940,
+   "reviewed": true
   },
   {
    "rank": 5,
@@ -156,7 +169,8 @@
    "under_load": 0.12,
    "stands_out": "TP3 spread +11, Reservoirs spread +11, H1 level -2",
    "start_epoch": 1594963730,
-   "end_epoch": 1594974520
+   "end_epoch": 1594974520,
+   "reviewed": true
   },
   {
    "rank": 6,
@@ -165,7 +179,8 @@
    "start_epoch": 1594241410,
    "end_epoch": 1594245000,
    "hours": 1,
-   "peak": 2.021
+   "peak": 2.021,
+   "reviewed": false
   },
   {
    "rank": 7,
@@ -174,7 +189,8 @@
    "start_epoch": 1594049440,
    "end_epoch": 1594053030,
    "hours": 1,
-   "peak": 1.874
+   "peak": 1.874,
+   "reviewed": false
   }
  ],
  "C": [
@@ -188,7 +204,8 @@
    "under_load": 0.82,
    "stands_out": "DV_pressure level +64, H1 level -15, TP2 level +12",
    "start_epoch": 1583970580,
-   "end_epoch": 1584017370
+   "end_epoch": 1584017370,
+   "reviewed": true
   },
   {
    "rank": 2,
@@ -200,7 +217,8 @@
    "under_load": 0.77,
    "stands_out": "DV_pressure level +60, H1 level -13, TP2 level +9",
    "start_epoch": 1583903890,
-   "end_epoch": 1583907480
+   "end_epoch": 1583907480,
+   "reviewed": true
   },
   {
    "rank": 3,
@@ -212,7 +230,8 @@
    "under_load": 0.63,
    "stands_out": "DV_pressure level +33, H1 level -10, TP2 level +8",
    "start_epoch": 1583530470,
-   "end_epoch": 1583537660
+   "end_epoch": 1583537660,
+   "reviewed": true
   },
   {
    "rank": 4,
@@ -224,7 +243,8 @@
    "under_load": 0.47,
    "stands_out": "DV_pressure level +26, H1 level -6, Oil_temperature spread +6",
    "start_epoch": 1583738190,
-   "end_epoch": 1583741780
+   "end_epoch": 1583741780,
+   "reviewed": true
   },
   {
    "rank": 5,
@@ -236,7 +256,8 @@
    "under_load": 0.39,
    "stands_out": "DV_pressure level +17, H1 level -5, TP2 level +4",
    "start_epoch": 1583824690,
-   "end_epoch": 1583828280
+   "end_epoch": 1583828280,
+   "reviewed": true
   }
  ]
 }
