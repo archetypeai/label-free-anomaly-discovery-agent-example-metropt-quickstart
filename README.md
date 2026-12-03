@@ -336,6 +336,7 @@ last.
 
 ```sh
 python run/review.py                     # --top 5 episodes per file
+python run/review.py --episodes-per-week 1   # or: as many as a review budget allows
 ```
 
 **Not part of the agent.** This is this example's own post-processing, run on your
@@ -375,6 +376,31 @@ File C's episodes also form a sequence: loaded 63% on Mar 6, 47% on Mar 9, 39% o
 then 77% and 82% on Mar 11–12. That looks like something building up, a question for the
 machine's operators rather than a finding.
 
+**A review budget.** `od` has no normal period to set a false-alarm rate on, and it fits
+a new detector on every file, so a threshold carries no fixed meaning from one file to
+the next. What does carry over is how much a person can look at. Say it as episodes a
+week, and Stage 3 keeps that many of the top-ranked episodes over the file's span (three
+weeks here, rounded down) in place of `--top`:
+
+```sh
+python run/review.py --episodes-per-week 1
+python run/grade.py                      # which reported leaks made the list
+```
+
+| review budget | episodes to review (A / B / C, of 9 / 7 / 5) | leak #1 (file A) | leak #4 (file B) |
+|---|---|---|---|
+| 0.5 a week | 1 / 1 / 1 | not in the list | episode 1 |
+| **1 a week** | 3 / 3 / 3 | **episode 2** | **episode 1** |
+| 2 a week | 6 / 6 / 5 (all) | episode 2 | episode 1 |
+| 3 a week | all 9 / 7 / 5 | episode 2 | episode 1 |
+
+One episode a week, 9 to read in nine weeks of data instead of 21, finds both leaks.
+Half that misses leak #1: file A's top episode is Apr 12, the unreported one with the
+leak's signature (below). The budget only decides which flags a person reads; `od`'s
+labels don't change, and an episode still needs a window over its 1.5. Every row was
+chosen after seeing the reports, so treat the table as how to read a budget, not as a
+budget to adopt: set yours from the time someone actually has.
+
 **Writes:** `eval_out/review/review.md` (the table a person would read) and `review.json`.
 
 ### Stage 4: Grade
@@ -392,15 +418,18 @@ that reads the reports.
 Per file: the **AUROC** of the reported leak's hours against all other hours (the chance
 that a leak hour outranks an ordinary one: 1.0 is perfect, 0.5 is chance), the ranks the
 leak's hours reached, and the first flag. A leak builds before anyone reports it, so a flag up to `--lead-h` (24) hours before
-the report's start counts as early. Then each Stage 3 episode as matching a report or not.
+the report's start counts as early. Then whether each leak made Stage 3's review list
+(its `--top` 5, or its budget), and each episode as matching a report or not.
 **Expect** (each file's summary; the episodes follow it):
 
 ```
 === File A: 2020-04-04 to 2020-04-25, 375 valid hours, 1 reported failure
   report #1 (air leak, 2020-04-18 00:00 .. 2020-04-18 23:59): 23 hours; AUROC 0.974; ranks [3, 4, 7, 10, 11, 13, 14, 15] ...; 23/23 flagged; first flag 2.3 h after the reported start
+  report #1: in the review list, as episode 2 of 5
   episodes: 9, 1 match a report, 8 not reported (31 flagged hours)
 === File B: 2020-07-01 to 2020-07-22, 376 valid hours, 1 reported failure
   report #4 (air leak, 2020-07-15 14:30 .. 2020-07-15 19:00): 4 hours; AUROC 0.997; ranks [1, 2, 5, 6]; 4/4 flagged; first flag 13.2 h before the reported start
+  report #4: in the review list, as episode 1 of 5
   episodes: 7, 2 match a report, 5 not reported (9 flagged hours)
 === File C: 2020-03-01 to 2020-03-22, 394 valid hours, 0 reported failures
   episodes: 5, 0 match a report, 5 not reported (18 flagged hours)
@@ -479,6 +508,7 @@ another deployment gave the same labels, episodes and grades, with scores within
 | 4 | leak #1: AUROC, hours flagged, first flag | 0.974; 23 of 23; 2.3 h after the report's start |
 | 4 | leak #4: AUROC, hours flagged, first flag | 0.997 (top 2 hours of the file); 4 of 4; **13.2 h before** the report's start |
 | 4 | flagged hours not in a report (A / B / C) | 31 / 9 / 18, several with a leak's signature |
+| 3–4 | review budget of 1 episode a week: episodes to read; leaks among them | 9 of 21; both |
 
 ## What this says about the Label-Free Anomaly Discovery Agent
 
@@ -486,7 +516,8 @@ another deployment gave the same labels, episodes and grades, with scores within
   tuning: one pass over a file found both reported leaks, one of them half a day early.
 - **Its output is a ranking for a person, not a verdict.** It always finds something.
   Here that something is often worth a look, an unreported episode with a leak's exact
-  signature, but deciding needs someone who knows the machine.
+  signature, but deciding needs someone who knows the machine. So the setting that
+  matters is how much of the ranking a person reads: a review budget, not a threshold.
 - **It needs anomalies to be rare in the file.** Files of three weeks with leaks of 4–24
   hours suit it. A file that is mostly fault would hide the fault from it; Stage 1c prints
   the limit.

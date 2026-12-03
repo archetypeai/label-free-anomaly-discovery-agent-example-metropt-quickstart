@@ -15,6 +15,8 @@ The only stage that reads the reports (common.REPORTS); the agent never saw them
 - detection: the first flagged window (od's own label, score over 1.5) from `--lead-h`
   hours before the report's start to its end. A leak builds before anyone reports it, so a
   flag shortly before the report counts as early;
+- review: whether a report's leak is among the episodes Stage 3 put in front of a person
+  (its --top, or its --episodes-per-week budget);
 - each Stage 3 episode as matching a report, or not reported. A not-reported episode is
   not necessarily a false alarm: the reports list failures someone acted on, not every
   unusual hour.
@@ -76,13 +78,19 @@ def main() -> int:
         for e in review[name]:
             hit = [r["id"] for r in reps
                    if e["end_epoch"] >= epoch(r["start"]) - args.lead_h * 3600 and e["start_epoch"] <= epoch(r["end"])]
-            fr["episodes"].append({**{k: e.get(k) for k in ("rank", "start", "end", "hours", "peak")},
+            fr["episodes"].append({**{k: e.get(k) for k in ("rank", "start", "end", "hours", "peak", "reviewed")},
                                    "report": hit[0] if hit else None})
+        shown = [e for e in fr["episodes"] if e["reviewed"]]
+        for row in fr["reports"]:
+            ks = [e["rank"] for e in shown if e["report"] == row["report"]]
+            row["reviewed_as"] = ks[0] if ks else None
+            print(f"  report #{row['report']}: " + (f"in the review list, as episode {ks[0]} of {len(shown)}" if ks else
+                                                     f"not in the review list ({len(shown)} episodes)"))
         n_hit = sum(e["report"] is not None for e in fr["episodes"])
         hours_unrep = sum(e["hours"] for e in fr["episodes"] if e["report"] is None)
         print(f"  episodes: {len(fr['episodes'])}, {n_hit} match a report, "
               f"{len(fr['episodes']) - n_hit} not reported ({hours_unrep} flagged hours)")
-        for e in fr["episodes"][:5]:
+        for e in shown:
             tag = f"report #{e['report']}" if e["report"] else "not reported"
             print(f"    {e['rank']}. {e['start']}  {e['hours']:2d} h  peak {e['peak']:.2f}  {tag}")
         result["files"][name] = fr
