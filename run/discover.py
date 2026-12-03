@@ -41,27 +41,28 @@ def log(msg: str) -> None:
     print(f"{datetime.datetime.now():%H:%M:%S} {msg}", flush=True)
 
 
-def setup(st: dict) -> None:
+def setup(st: dict, key: str = BLUEPRINT_KEY, values: dict = VALUES, state: Path = STATE) -> None:
     """Project, blueprint copy, package and deployment: made once, reused after."""
     od_api.check_key()
     if st.get("endpoint") and st["endpoint"] != od_api.root():
-        raise SystemExit(f"{rel(STATE)} is for {st['endpoint']}; move it aside to run on {od_api.root()}")
+        raise SystemExit(f"{rel(state)} is for {st['endpoint']}; move it aside to run on {od_api.root()}")
     st["endpoint"] = od_api.root()
     if "project" not in st:
         st["project"] = od_api.find_project(PROJECT) or od_api.request(
             "POST", "/projects", {"name": PROJECT, "description": "Label-Free Anomaly Discovery agent on MetroPT-3"})["id"]
-        write_json(STATE, st)
+        write_json(state, st)
     log(f"project    {st['project']} ({PROJECT})")
     if "blueprint" not in st:
-        found = [b for b in od_api.request("GET", f"/agents/blueprints?project_id={st['project']}&key={BLUEPRINT_KEY}")["data"]
-                 if b.get("blueprint_key") == BLUEPRINT_KEY]
+        found = [b for b in od_api.request("GET", f"/agents/blueprints?project_id={st['project']}&key={key}")["data"]
+                 if b.get("blueprint_key") == key]
         st["blueprint"] = found[0]["id"] if found else od_api.request(
             "POST", "/agents/blueprints/od/copy",
-            {"project_id": st["project"], "blueprint_key": BLUEPRINT_KEY, "name": "Label-Free AD MetroPT",
-             "overrides": {"values": VALUES}})["id"]
-        st["values"] = VALUES
-        write_json(STATE, st)
-    log(f"blueprint  {st['blueprint']} ({BLUEPRINT_KEY}: copy of od, window {WINDOW}, step {WINDOW})")
+            {"project_id": st["project"], "blueprint_key": key, "name": "Label-Free AD MetroPT",
+             "overrides": {"values": values}})["id"]
+        st["values"] = values
+        write_json(state, st)
+    log(f"blueprint  {st['blueprint']} ({key}: copy of od, window {WINDOW}, step {WINDOW}"
+        + (f", contamination {values['contamination']})" if "contamination" in values else ")"))
     # A failed or deleted package never becomes ready: drop it, and the deployment made from it,
     # so this run builds a new one instead of every rerun stopping on it.
     if "package" in st and od_api.status_of(f"/agents/packages/{st['package']}") in {None, *od_api.TERMINAL_BAD}:
@@ -78,17 +79,17 @@ def setup(st: dict) -> None:
             raise SystemExit(f"{e}\nrun run/cleanup.py --yes, then rerun")
         for k in ("deployment", "package"):
             st.pop(k, None)
-        write_json(STATE, st)
+        write_json(state, st)
     if "package" not in st:
         st["package"] = od_api.request("POST", "/agents/packages", {
             "blueprint_ids": [st["blueprint"]], "target": {"kind": "platform"}, "name": "Label-Free AD MetroPT"})["id"]
-        write_json(STATE, st)
+        write_json(state, st)
     od_api.wait(f"/agents/packages/{st['package']}", {"ready"}, label=f"package    {st['package']}")
     if "deployment" not in st or od_api.status_of(f"/agents/deployments/{st['deployment']}") \
             in {None, *od_api.TERMINAL_BAD}:
         st["deployment"] = od_api.request("POST", "/agents/deployments",
                                           {"package_id": st["package"], "kind": "batch"})["id"]
-        write_json(STATE, st)
+        write_json(state, st)
     od_api.wait(f"/agents/deployments/{st['deployment']}", {"ready"}, label=f"deployment {st['deployment']}")
 
 

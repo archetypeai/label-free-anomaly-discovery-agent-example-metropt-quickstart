@@ -1,6 +1,6 @@
 # Prepared input files: data attribution
 
-`metropt_A.csv`, `metropt_B.csv` and `metropt_C.csv` are derived from the **MetroPT-3
+`metropt_A.csv`, `metropt_B.csv`, `metropt_C.csv` and `metropt_D.csv` are derived from the **MetroPT-3
 Dataset**:
 
 > Davari, N., Veloso, B., Ribeiro, R., & Gama, J. (2021). *MetroPT-3 Dataset* [Dataset].
@@ -19,8 +19,8 @@ License 2.0, which applies to its code.
   value, longer gaps left as gaps;
 - stretches where every channel was unchanged for 30 minutes or more (the logger froze)
   were removed;
-- three date ranges were cut out: A, 2020-04-04 to 2020-04-25; B, 2020-07-01 to
-  2020-07-22; C, 2020-03-01 to 2020-03-22;
+- four date ranges were cut out: A, 2020-04-04 to 2020-04-25; B, 2020-07-01 to
+  2020-07-22; C, 2020-03-01 to 2020-03-22; D (December 2026), 2020-05-20 to 2020-06-10;
 - only the 7 analog channels were kept (`TP2`, `TP3`, `H1`, `DV_pressure`, `Reservoirs`,
   `Oil_temperature`, `Motor_current`);
 - timestamps were written as seconds since 1970, on the dataset's own clock with no time

@@ -1,0 +1,57 @@
+{
+ "budget": 1.0,
+ "contamination": 0.013,
+ "bar": 2.79,
+ "file": "D",
+ "weeks": 3.0,
+ "episodes": [
+  {
+   "rank": 1,
+   "start": "Tue Jun 02 18:51",
+   "end": "Tue Jun 02 19:50",
+   "start_epoch": 1591123860,
+   "end_epoch": 1591127450,
+   "hours": 1,
+   "peak": 4.383
+  },
+  {
+   "rank": 2,
+   "start": "Mon Jun 01 14:57",
+   "end": "Mon Jun 01 15:57",
+   "start_epoch": 1591023470,
+   "end_epoch": 1591027060,
+   "hours": 1,
+   "peak": 3.44
+  },
+  {
+   "rank": 3,
+   "start": "Wed Jun 03 09:49",
+   "end": "Wed Jun 03 10:49",
+   "start_epoch": 1591177790,
+   "end_epoch": 1591181380,
+   "hours": 1,
+   "peak": 3.349
+  },
+  {
+   "rank": 4,
+   "start": "Sat May 30 05:14",
+   "end": "Sat May 30 06:14",
+   "start_epoch": 1590815660,
+   "end_epoch": 1590819250,
+   "hours": 1,
+   "peak": 3.239
+  },
+  {
+   "rank": 5,
+   "start": "Sat May 23 09:11",
+   "end": "Sat May 23 10:11",
+   "start_epoch": 1590225070,
+   "end_epoch": 1590228660,
+   "hours": 1,
+   "peak": 2.97
+  }
+ ],
+ "held": false,
+ "labels_disagreeing": 0,
+ "blueprint": "od-metropt-qs-c0p013"
+}

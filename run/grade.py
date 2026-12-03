@@ -17,7 +17,9 @@ The only stage that reads the reports (common.REPORTS); the agent never saw them
   flag shortly before the report counts as early;
 - review: whether a report's leak is among the episodes Stage 3 put in front of a person
   (its --top, or its --episodes-per-week budget);
-- each Stage 3 episode as matching a report, or not reported. A not-reported episode is
+- each Stage 3 episode as matching a report, or not reported;
+- with Stage 2b's run on D (eval_out/operating_point/), D's reports against the episodes
+  the pinned agent labelled, and whether each is among them. A not-reported episode is
   not necessarily a false alarm: the reports list failures someone acted on, not every
   unusual hour.
 Writes eval_out/grade/grade.json.
@@ -32,7 +34,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common import EVAL_OUT, FILES, REPORTS, epoch, output_file, read_json, rel, write_json  # noqa: E402
+from common import EVAL_OUT, FILES, NEXT, REPORTS, epoch, output_file, read_json, rel, write_json  # noqa: E402
 
 
 def auroc(pos: np.ndarray, neg: np.ndarray) -> float:
@@ -95,6 +97,32 @@ def main() -> int:
             print(f"    {e['rank']}. {e['start']}  {e['hours']:2d} h  peak {e['peak']:.2f}  {tag}")
         result["files"][name] = fr
         print()
+    op_path = EVAL_OUT / "operating_point" / "operating_point.json"
+    if op_path.exists():
+        op = read_json(op_path)
+        name, (lo, hi) = op["file"], NEXT[op["file"]]
+        o = pd.read_csv(op_path.parent / f"od-metropt_{name}.csv")
+        o = o[~o.invalid.astype(str).str.lower().eq("true")].reset_index(drop=True)
+        s = o.anomaly_score.to_numpy()
+        reps = [r for r in REPORTS if epoch(lo) <= epoch(r["start"]) < epoch(hi)]
+        print(f"=== File {name} (Stage 2b): {lo} to {hi}, {len(o)} valid hours, contamination {op['contamination']} "
+              f"pinned in the agent, {len(op['episodes'])} episodes, {len(reps)} reported failures")
+        rows = []
+        for r in reps:
+            a, b = epoch(r["start"]), epoch(r["end"])
+            leak = ((o.finish_timestamp >= a) & (o.start_timestamp <= b)).to_numpy()
+            ks = [e["rank"] for e in op["episodes"]
+                  if e["end_epoch"] >= a - args.lead_h * 3600 and e["start_epoch"] <= b]
+            rows.append({"report": r["id"], "start": r["start"], "end": r["end"], "leak_windows": int(leak.sum()),
+                         "auroc": round(auroc(s[leak], s[~leak]), 3), "episode": ks[0] if ks else None})
+            print(f"  report #{r['id']} ({r['failure']}, {r['start']} .. {r['end']}): {int(leak.sum())} hours; "
+                  f"AUROC {rows[-1]['auroc']:.3f}; " + (f"in the agent's episode {ks[0]} of {len(op['episodes'])}"
+                                                       if ks else "not in the agent's episodes"))
+        n_hit = sum(any(e["end_epoch"] >= epoch(r["start"]) - args.lead_h * 3600 and e["start_epoch"] <= epoch(r["end"])
+                        for r in reps) for e in op["episodes"])
+        print(f"  episodes: {len(op['episodes'])}, {n_hit} match a report, {len(op['episodes']) - n_hit} not reported\n")
+        result["operating_point"] = {"file": name, "contamination": op["contamination"], "reports": rows,
+                                     "episodes": len(op["episodes"]), "episodes_matching": n_hit}
     write_json(EVAL_OUT / "grade" / "grade.json", result)
     print(f"wrote {rel(EVAL_OUT / 'grade' / 'grade.json')}")
     return 0

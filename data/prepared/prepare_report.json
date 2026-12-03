@@ -34,6 +34,14 @@
    "rows": 152515,
    "days_of_data": 17.7,
    "pieces": 37
+  },
+  "D": {
+   "file": "data/prepared/metropt_D.csv",
+   "from": "2020-05-20",
+   "to": "2020-06-10",
+   "rows": 130509,
+   "days_of_data": 15.1,
+   "pieces": 29
   }
  }
 }
