@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Stage 2: Discover. Run the Label-Free Anomaly Discovery Agent (`od`) over each file, in batch.
 
-    python run/discover.py                 # every file
-    python run/discover.py --files A       # one
-    python run/discover.py --rerun         # new sessions even where an output exists
-    python run/discover.py --sensor-attribution  # also od's per-sensor split of each score (see below)
+    python run/discover.py --sensor-attribution            # every file, with od's per-sensor split
+    python run/discover.py --sensor-attribution --files A  # one
+    python run/discover.py --sensor-attribution --rerun    # new sessions even where an output exists
+    python run/discover.py                                 # without the split (a deployment without it)
 
 Agent Lifecycle 2.0, every object in one project:
   1. project       `Label-Free AD MetroPT quickstart` (reused if it exists)
@@ -18,12 +18,12 @@ Agent Lifecycle 2.0, every object in one project:
 Nothing is trained ahead of time and no label is sent. Ids go to out/discover_state.json,
 so a rerun resumes. Writes eval_out/discover/od-metropt_<file>.csv.
 
---sensor-attribution copies od with `attribution: true` (a separate copy, state and output:
-out/discover_attr_state.json, eval_out/discover_attr/). Each output then has a
+--sensor-attribution copies od with `attribution: true` (its own copy and state,
+out/discover_attr_state.json; the same output). Each output then has a
 `sensor_score_<channel>` column per channel: od's split of the window's LOF score by
 sensor, adding up to anomaly_score - 1. It needs a deployment whose od has the value
-(Dev since 2026-12-03). A failed split doesn't fail the session, only warns and leaves the
-columns empty, so this run checks both and stops on either.
+(`GET /api/agents/blueprints/od` lists it). A failed split doesn't fail the session, only
+warns and leaves the columns empty, so this run checks both and stops on either.
 """
 from __future__ import annotations
 
@@ -130,18 +130,24 @@ def check_attribution(out: Path, session: str) -> str:
     return f"sensor scores miss anomaly_score - 1 by up to {err:.2g}" if err > ATTR_TOL else ""
 
 
+def has_split(out: Path) -> bool:
+    return any(c.startswith("sensor_score_") for c in pd.read_csv(out, nrows=0).columns)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--files", nargs="+", default=list(FILES), choices=list(FILES))
     ap.add_argument("--rerun", action="store_true", help="new sessions even where an output exists")
-    ap.add_argument("--sensor-attribution", action="store_true", help="a copy of od with per-sensor scores, run apart")
+    ap.add_argument("--sensor-attribution", action="store_true",
+                    help="od's per-sensor split of each score (attribution: true), in its own copy of od")
     args = ap.parse_args()
+    stage = "discover"
     if args.sensor_attribution:
-        state, stage = ATTR_STATE, "discover_attr"
+        state = ATTR_STATE
         setup(st := read_json(state) if state.exists() else {}, key=f"{BLUEPRINT_KEY}-attr",
               values={**VALUES, "attribution": True}, state=state)
     else:
-        state, stage = STATE, "discover"
+        state = STATE
         setup(st := read_json(state) if state.exists() else {})
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     runs = st.setdefault("runs", {})
@@ -150,7 +156,7 @@ def main() -> int:
         src, out = prepared_file(name), output_file(name, stage)
         if not src.exists():
             raise SystemExit(f"{rel(src)} missing: run prep/prepare.py")
-        if out.exists() and not args.rerun and not check(out, src):
+        if out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution:
             log(f"{name}: {rel(out)} already complete (--rerun to redo)")
             continue
         run = runs.get(name, {})
@@ -171,7 +177,7 @@ def main() -> int:
     for name in args.files:
         run = runs.get(name)
         out, src = output_file(name, stage), prepared_file(name)
-        if not run or (out.exists() and not args.rerun and not check(out, src)):
+        if not run or (out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution):
             continue
         t0 = time.time()
         try:

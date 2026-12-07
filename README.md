@@ -26,7 +26,7 @@
 |---|---|---|
 | 0 | download MetroPT-3 (218 MB) | ~5 s |
 | 1a–1c | check the raw data, prepare the three input files, check them against `od`'s rules | ~3 s |
-| 2 | **Discover:** `od` on the platform, one batch session per file | ~1.5 min |
+| 2 | **Discover:** `od` on the platform, one batch session per file, with `--sensor-attribution`: a score per window, and which sensors made it | ~1.5 min |
 | 2b | *optional:* pin a review budget in the agent (`contamination`), check it on the next three weeks | ~2 min |
 | 3 | **Review** (this example's code, not the agent): `od`'s flagged hours as episodes, described from the sensor data | ~1 s |
 | 4 | **Grade** (this example's code): open the maintenance reports and compare | ~1 s |
@@ -40,10 +40,10 @@
   several with a leak's exact signature, including in the file with no reported failure.
 - **In a hurry?** The three input files are already prepared in `data/prepared/`: after
   [Setup](#setup), skip straight to [Stage 2: Discover](#stage-2-discover).
-- **What `od` returns:** a score and a label per window, in batch (no serving). Stage 3,
-  this example's own code, describes each episode from the data. Where `od` has
-  `attribution` (Dev, since 2026-12-03), it also splits each score by sensor:
-  [Stage 3b](#stage-3b-optional-ods-own-sensor-attribution).
+- **What `od` returns:** a score and a label per window, in batch (no serving), and with
+  `--sensor-attribution` each score split by sensor:
+  [which sensors drove a score](#which-sensors-drove-a-score---sensor-attribution). Stage 3,
+  this example's own code, turns them into episodes and describes each from the data.
 
 ## The scenario
 
@@ -150,7 +150,7 @@ endpoint can be the bare deployment root or end in `/api`. `od` is available on 
 
 ```sh
 python prep/preflight.py      # optional: check the files against od's rules (Stage 1c)
-python run/discover.py        # Stage 2: Discover
+python run/discover.py --sensor-attribution   # Stage 2: Discover, with od's split of each score by sensor
 ```
 
 Stages 0–1 are there to show how the files were made, and to rebuild them from the
@@ -264,22 +264,31 @@ each file's windows are invalid. The rest are each compared with the rest of the
 ### Stage 2: Discover
 
 ```sh
-python run/discover.py                   # all three files; --files A to run one
+python run/discover.py --sensor-attribution   # all three files; --files A to run one
 ```
+
+**`--sensor-attribution`** asks `od` which sensors made each score. It sets `attribution:
+true` in the copy of `od`, and each output row then has a `sensor_score_<channel>` column
+per channel next to the score; [below](#which-sensors-drove-a-score---sensor-attribution)
+is how to read them. The scores and labels are the same as without it. It needs a
+deployment whose `od` has the value: `GET /api/agents/blueprints/od` lists `attribution`
+(on Dev since 2026-12-03). Without it, `python run/discover.py` runs `od` as before, and
+Stages 3 and 4 work the same, only without `od`'s split.
 
 The platform run, on Agent Lifecycle 2.0. Every object lives in one project:
 
 | step | call | here |
 |---|---|---|
 | project | `POST /api/projects` | `Label-Free AD MetroPT quickstart`, reused on reruns |
-| blueprint | `POST /api/agents/blueprints/od/copy` with `overrides.values` | `od-metropt-qs`: the timestamp column, the 7 channels, `window_size` 360 and `step_size` 360 (one hour, no overlap). Everything else is `od`'s default |
+| blueprint | `POST /api/agents/blueprints/od/copy` with `overrides.values` | `od-metropt-qs-attr`: the timestamp column, the 7 channels, `window_size` 360 and `step_size` 360 (one hour, no overlap), and `attribution: true`. Everything else is `od`'s default (`od-metropt-qs` without the flag) |
 | package | `POST /api/agents/packages` | the copy, with the Omega 1.5 encoder resolved once |
 | deployment | `POST /api/agents/deployments` (`kind: batch`) | ready at once; reused |
 | session | `POST /api/agents/sessions` with the file's id | one per file; `od` fits LOF on that file's gap-free windows and scores them |
 | results | `GET /api/agents/sessions/{id}/results` | a CSV, one row per window |
 
 No optimization, no promotion, no fitted model: `od` has nothing to train ahead of time.
-The ids go to `out/discover_state.json`, so a rerun resumes, and an output is downloaded
+The ids go to `out/discover_attr_state.json` (`out/discover_state.json` without the
+flag), so a rerun resumes, and an output is downloaded
 again until it has a row for every window. A rerun also replaces what can't finish: a failed
 package is deleted and built again, and a session that failed, or whose output stayed short
 for 10 minutes, is ended and gets a new one; the other files go on meanwhile. **Expect**
@@ -292,12 +301,80 @@ C: 423 windows, 29 invalid (cross a gap), 18 over 1.5
 ```
 
 **Writes:** `eval_out/discover/od-metropt_<file>.csv`:
-`finish_timestamp, start_timestamp, predicted_label, invalid, anomaly_score`. A window
+`finish_timestamp, start_timestamp, predicted_label, invalid, anomaly_score`, and with
+`--sensor-attribution` `sensor_score_<channel>` for each of the 7 channels. A window
 that crosses a gap is `invalid` and has no score. `predicted_label` is `anomaly` when the
 score is over 1.5, the line `od`'s default `contamination` draws (below).
 
 Rerunning a file gives the same label on every window; scores differ by up to ~4×10⁻⁶
 (the arithmetic of the platform's GPU), so a rerun's file may not be byte-identical.
+
+#### Which sensors drove a score: `--sensor-attribution`
+
+With `--sensor-attribution`, each output row gets a `sensor_score_<channel>` column per
+channel. The first hours of file A (`eval_out/discover/od-metropt_A.csv`):
+
+```
+finish_timestamp,start_timestamp,predicted_label,invalid,anomaly_score,sensor_score_TP2,sensor_score_TP3,sensor_score_H1,sensor_score_DV_pressure,sensor_score_Reservoirs,sensor_score_Oil_temperature,sensor_score_Motor_current
+1585971130.0,1585967540.0,anomaly,false,1.8059084,0.032209296,0.23815094,0.052423444,-0.025869647,0.23817006,0.2436344,0.027189953
+1585974730.0,1585971140.0,normal,false,1.1910661,-0.0061128973,0.015370302,-0.026918203,-0.039162792,0.015721863,0.06869546,0.16347241
+1585978330.0,1585974740.0,normal,false,1.2679695,-0.002929178,0.041540686,0.0024710733,-0.058296237,0.041195408,0.20249116,0.04149658
+```
+
+**How to read a row.**
+
+- **The sensor scores add up to `anomaly_score − 1`, not to the score.** In the first row
+  the seven add up to 0.806, and 1.806 − 1 = 0.806. A score of 1 is LOF's "as dense as its
+  neighbours", nothing unusual; only the part above it is split by sensor.
+- **So divide by `anomaly_score − 1` to read shares.** The first row, 2020-04-04
+  02:32–03:32, flagged at 1.81:
+
+  | sensor | score | share of the 0.806 above 1 |
+  |---|---|---|
+  | `Oil_temperature` | 0.244 | 30% |
+  | `TP3` | 0.238 | 30% |
+  | `Reservoirs` | 0.238 | 30% |
+  | `H1` | 0.052 | 7% |
+  | `TP2` | 0.032 | 4% |
+  | `Motor_current` | 0.027 | 3% |
+  | `DV_pressure` | −0.026 | −3% |
+
+  This hour stands out for its reservoir pressure and its oil temperature, about equally.
+- **Add `TP3` and `Reservoirs`.** They read the same pressure (correlation 0.99999), so
+  `od` can't tell them apart and always gives them the same score: 60% together here.
+- **A negative score pulls the window toward ordinary.** `DV_pressure` makes this hour a
+  little *more* like its neighbours, not less. About 45% of all values here are negative,
+  mostly small ones on ordinary windows.
+- **Read the split on flagged windows.** The second and third rows are `normal` (1.19 and
+  1.27, under 1.5): there is little above 1 to split. It still says what nudged them,
+  `Motor_current` (0.163 of 0.191) and `Oil_temperature` (0.202 of 0.268), but that is
+  a small nudge, not a finding. A row under 1 adds up to a small negative number.
+- **A sensor is its Omega embedding and its 7 statistics together.** The split says which
+  sensor, not whether its shape or its level.
+
+**Why `anomaly_score − 1`.** For a window *p*, `od` first takes each sensor's share of
+*p*'s distances to its K nearest windows (weighted by LOF's reach distance). The shares
+are between 0 and 1 and add up to 1, and every neighbour *o* has its own. Then
+(atai_core, `atai_index/src/detector/mod.rs`, `sensor_contributions`):
+
+```
+sensor_score_s(p) = LOF(p) × share_s(p)  −  mean over neighbours o of share_s(o)
+
+sum over s        = LOF(p) × 1           −  mean over o of 1      =  LOF(p) − 1
+```
+
+The second term is why a sensor that always dominates distances, a noisy one say, doesn't
+dominate every split: a sensor scores high only when it sets *p* apart from its neighbours
+more than it sets them apart from theirs. And with the baseline of 1 taken off, an
+ordinary window has almost nothing to hand out, rather than a whole 1.0 spread over sensors
+that did nothing unusual. Like SHAP values, which add up to the prediction minus a
+baseline: here the baseline is an ordinary window.
+
+**What it needs.** A deployment whose `od` has the value (above). It also needs
+`metric` `l1` or `l2` and per-sensor PCA, `od`'s defaults. A split `od` can't make doesn't
+fail the session: it only posts a warning event (`sensor attribution skipped: …`) and
+leaves the columns empty. `discover.py --sensor-attribution` checks the events, that every valid
+window has its scores, and that they add up, and stops on any of them.
 
 #### How the settings were chosen
 
@@ -431,7 +508,7 @@ python run/review.py --episodes-per-week 1   # or: as many as a review budget al
 ```
 
 **Not part of the agent.** This is this example's own post-processing, run on your
-computer: the agent's output is Stage 2's score per window, and everything below is built
+computer: the agent's output is Stage 2's score per window (and its split by sensor), and everything below is built
 from that and the input file. It shows one way to turn the scores into something a person
 can read and act on, e.g. a report for the people who run the machine.
 
@@ -439,20 +516,33 @@ Flagged windows that follow each other merge into an **episode**, ranked by its 
 score. For each, what stands out in the input itself:
 every channel's level (mean) and spread (std) over the episode, as a robust z against the
 file's usual hour, and how much of the time the compressor runs, and runs under load (from
-`Motor_current`). No label or report is read. **Expect** (the first episodes of each file):
+`Motor_current`). With `--sensor-attribution` in Stage 2, each episode also gets an `od:`
+line: `od`'s own split, each sensor's share of the episode's score above 1 (its windows'
+`sensor_score_<channel>` added up), and `(top differs)` when its top sensor is not the
+description's. Without it, the `od:` lines are left out. No label or report is read.
+**Expect** (the first episodes of each file):
 
 ```
 === File A: 375 hours scored; 55 flagged (score over 1.5) in 9 episodes; usually the compressor runs 32% of an hour, under load 7%.
   1. Sun Apr 12 11:44 -> Sun Apr 12 23:44  12 h  peak 3.88  running 99%, loaded 88%  DV_pressure level +91, TP2 level +22, H1 level -22
+       od: TP3 21%, Reservoirs 21%, H1 13%  (top differs)
   2. Sat Apr 18 01:15 -> Sun Apr 19 01:15  24 h  peak 3.00  running 100%, loaded 85%  DV_pressure level +101, H1 level -22, TP2 level +20
+       od: TP3 19%, Reservoirs 19%, Oil_temperature 17%  (top differs)
   3. Sun Apr 19 02:42 -> Sun Apr 19 03:42   1 h  peak 2.59  running 48%, loaded 11%  Reservoirs spread +15, TP3 spread +15, H1 spread +3
+       od: Reservoirs 37%, TP3 37%, Oil_temperature 9%
 === File B: 376 hours scored; 27 flagged in 7 episodes; usually the compressor runs 49% of an hour, under load 11%.
   1. Wed Jul 15 00:20 -> Wed Jul 15 17:20  17 h  peak 5.25  running 100%, loaded 46%  Motor_current spread -19, H1 level -6, TP2 level +5
+       od: TP2 21%, Motor_current 21%, H1 20%  (top differs)
   2. Wed Jul 08 17:50 -> Wed Jul 08 19:50   2 h  peak 4.54  running 90%, loaded 38%  TP3 spread +48, Reservoirs spread +48, Reservoirs level -17
+       od: TP3 30%, Reservoirs 30%, H1 13%
 === File C: 394 hours scored; 18 flagged in 5 episodes; usually the compressor runs 41% of an hour, under load 9%.
   1. Wed Mar 11 23:49 -> Thu Mar 12 12:49  13 h  peak 4.55  running 94%, loaded 82%  DV_pressure level +64, H1 level -15, TP2 level +12
+       od: TP2 17%, H1 17%, Reservoirs 17%  (top differs)
   2. Wed Mar 11 05:18 -> Wed Mar 11 06:18   1 h  peak 2.97  running 98%, loaded 77%  DV_pressure level +60, H1 level -13, TP2 level +9
+       od: H1 25%, DV_pressure 19%, TP2 17%  (top differs)
   3. Fri Mar 06 21:34 -> Fri Mar 06 23:34   2 h  peak 2.67  running 92%, loaded 63%  DV_pressure level +33, H1 level -10, TP2 level +8
+       od: H1 27%, TP2 24%, DV_pressure 18%  (top differs)
+od's top sensor is the description's top channel in 7 of 15 reviewed episodes
 ```
 
 Two kinds of episode stand out, without any label:
@@ -462,6 +552,18 @@ Two kinds of episode stand out, without any label:
   that keeps loading is what you'd expect if air escapes as fast as it is made.
 - **Pressure swings** in the panel and reservoirs (`TP3`, `Reservoirs`: spread 10–48
   times the usual), with the compressor near its usual duty.
+
+**The description and `od`'s split.** The description says how an episode differs (which
+channel, level or spread, which way); `od`'s split says which sensors made its score:
+- **Pressure swings agree.** On those episodes both put `TP3` and `Reservoirs` first,
+  with roughly half to four-fifths of the score between them.
+- **On the leak-like episodes `od` spreads the score.** No sensor gets more than about a quarter: the
+  episode is unusual in `TP2`, `H1`, `Motor_current` and the reservoir pressures together.
+  The description's top channel there, `DV_pressure`, gets a small share. Its usual hourly
+  mean barely moves (an interquartile range of ~0.02), so a robust z of +91 says more
+  about that small spread than about how far the hour is from its neighbours.
+- **`TP3` and `Reservoirs` always get the same share.** They are one pressure read twice
+  (correlation 0.99999), so `od` can't tell them apart. Read them as one sensor.
 
 File C's episodes also form a sequence: loaded 63% on Mar 6, 47% on Mar 9, 39% on Mar 10,
 then 77% and 82% on Mar 11–12. That looks like something building up, a question for the
@@ -493,114 +595,9 @@ labels don't change, and an episode still needs a window over its 1.5. Every row
 chosen after seeing the reports, so treat the table as how to read a budget, not as a
 budget to adopt: set yours from the time someone actually has.
 
-**Writes:** `eval_out/review/review.md` (the table a person would read) and `review.json`.
-
-### Stage 3b (optional): `od`'s own sensor attribution
-
-```sh
-python run/discover.py --sensor-attribution  # a second copy of od, with attribution: true
-python run/review.py --sensor-attribution  # Stage 3 on that output, with od's split per episode
-```
-
-Stage 3 describes an episode from the data; this asks `od` which sensors made the score.
-With `attribution: true`, each output row gets a `sensor_score_<channel>` column per
-channel. The first hours of file A (`eval_out/discover_attr/od-metropt_A.csv`):
-
-```
-finish_timestamp,start_timestamp,predicted_label,invalid,anomaly_score,sensor_score_TP2,sensor_score_TP3,sensor_score_H1,sensor_score_DV_pressure,sensor_score_Reservoirs,sensor_score_Oil_temperature,sensor_score_Motor_current
-1585971130.0,1585967540.0,anomaly,false,1.8059084,0.032209296,0.23815094,0.052423444,-0.025869647,0.23817006,0.2436344,0.027189953
-1585974730.0,1585971140.0,normal,false,1.1910661,-0.0061128973,0.015370302,-0.026918203,-0.039162792,0.015721863,0.06869546,0.16347241
-1585978330.0,1585974740.0,normal,false,1.2679695,-0.002929178,0.041540686,0.0024710733,-0.058296237,0.041195408,0.20249116,0.04149658
-```
-
-**How to read a row.**
-
-- **The sensor scores add up to `anomaly_score − 1`, not to the score.** In the first row
-  the seven add up to 0.806, and 1.806 − 1 = 0.806. A score of 1 is LOF's "as dense as its
-  neighbours", nothing unusual; only the part above it is split by sensor.
-- **So divide by `anomaly_score − 1` to read shares.** The first row, 2020-04-04
-  02:32–03:32, flagged at 1.81:
-
-  | sensor | score | share of the 0.806 above 1 |
-  |---|---|---|
-  | `Oil_temperature` | 0.244 | 30% |
-  | `TP3` | 0.238 | 30% |
-  | `Reservoirs` | 0.238 | 30% |
-  | `H1` | 0.052 | 7% |
-  | `TP2` | 0.032 | 4% |
-  | `Motor_current` | 0.027 | 3% |
-  | `DV_pressure` | −0.026 | −3% |
-
-  This hour stands out for its reservoir pressure and its oil temperature, about equally.
-- **Add `TP3` and `Reservoirs`.** They read the same pressure (correlation 0.99999), so
-  `od` can't tell them apart and always gives them the same score: 60% together here.
-- **A negative score pulls the window toward ordinary.** `DV_pressure` makes this hour a
-  little *more* like its neighbours, not less. About 45% of all values here are negative,
-  mostly small ones on ordinary windows.
-- **Read the split on flagged windows.** The second and third rows are `normal` (1.19 and
-  1.27, under 1.5): there is little above 1 to split. It still says what nudged them,
-  `Motor_current` (0.163 of 0.191) and `Oil_temperature` (0.202 of 0.268), but that is
-  a small nudge, not a finding. A row under 1 adds up to a small negative number.
-- **A sensor is its Omega embedding and its 7 statistics together.** The split says which
-  sensor, not whether its shape or its level.
-
-**Why `anomaly_score − 1`.** For a window *p*, `od` first takes each sensor's share of
-*p*'s distances to its K nearest windows (weighted by LOF's reach distance). The shares
-are between 0 and 1 and add up to 1, and every neighbour *o* has its own. Then
-(atai_core, `atai_index/src/detector/mod.rs`, `sensor_contributions`):
-
-```
-sensor_score_s(p) = LOF(p) × share_s(p)  −  mean over neighbours o of share_s(o)
-
-sum over s        = LOF(p) × 1           −  mean over o of 1      =  LOF(p) − 1
-```
-
-The second term is why a sensor that always dominates distances, a noisy one say, doesn't
-dominate every split: a sensor scores high only when it sets *p* apart from its neighbours
-more than it sets them apart from theirs. And with the baseline of 1 taken off, an
-ordinary window has almost nothing to hand out, rather than a whole 1.0 spread over sensors
-that did nothing unusual. Like SHAP values, which add up to the prediction minus a
-baseline: here the baseline is an ordinary window.
-
-It needs a deployment whose `od` has the value: Dev since 2026-12-03 (`GET
-/api/agents/blueprints/od` lists it), not production when this was written. It also needs
-`metric` `l1` or `l2` and per-sensor PCA, `od`'s defaults. A split `od` can't make doesn't
-fail the session: it only posts a warning event (`sensor attribution skipped: …`) and
-leaves the columns empty. `discover.py --sensor-attribution` checks the events, that every valid
-window has its scores, and that they add up, and stops on any of them. Its copy of `od`,
-state and output are its own (`out/discover_attr_state.json`, `eval_out/discover_attr/`),
-so Stage 2's results stay as they are.
-
-**Expect** (Dev, 2026-12-07; the labels are Stage 2's, every one, and the scores within
-0.5%; the sums within 2×10⁻⁷):
-
-```
-=== File A: 375 hours scored; 55 flagged (score over 1.5) in 9 episodes; ...
-  1. Sun Apr 12 11:44 -> Sun Apr 12 23:44  12 h  peak 3.88  running 99%, loaded 88%  DV_pressure level +91, TP2 level +22, H1 level -22
-       od: TP3 21%, Reservoirs 21%, H1 13%  (top differs)
-  2. Sat Apr 18 01:15 -> Sun Apr 19 01:15  24 h  peak 3.00  running 100%, loaded 85%  DV_pressure level +101, H1 level -22, TP2 level +20
-       od: TP3 19%, Reservoirs 19%, Oil_temperature 17%  (top differs)
-=== File B: ...
-  1. Wed Jul 15 00:20 -> Wed Jul 15 17:20  17 h  peak 5.25  running 100%, loaded 46%  Motor_current spread -19, H1 level -6, TP2 level +5
-       od: TP2 21%, Motor_current 21%, H1 20%  (top differs)
-  2. Wed Jul 08 17:50 -> Wed Jul 08 19:50   2 h  peak 4.54  running 90%, loaded 38%  TP3 spread +48, Reservoirs spread +48, Reservoirs level -17
-       od: TP3 30%, Reservoirs 30%, H1 13%
-od's top sensor is the description's top channel in 7 of 15 reviewed episodes
-```
-
-How the two views compare:
-- **Pressure swings agree.** On those episodes both put `TP3` and `Reservoirs` first,
-  with roughly half to four-fifths of the score between them.
-- **On the leak-like episodes `od` spreads the score.** No sensor gets more than ~21%: the
-  episode is unusual in `TP2`, `H1`, `Motor_current` and the reservoir pressures together.
-  The description's top channel there, `DV_pressure`, gets a small share. Its usual hourly
-  mean barely moves (an interquartile range of ~0.02), so a robust z of +91 says more
-  about that small spread than about how far the hour is from its neighbours.
-- **`TP3` and `Reservoirs` always get the same share.** They are one pressure read twice
-  (correlation 0.99999), so `od` can't tell them apart. Read them as one sensor.
-
-**Writes:** `eval_out/review_attr/review.md` (with an "od's attribution" column) and
-`review.json` (each episode's shares, and whether the top sensor matches).
+**Writes:** `eval_out/review/review.md` (the table a person would read, with an "od's
+attribution" column when Stage 2 ran with `--sensor-attribution`) and `review.json` (each
+episode's shares, and whether the top sensor matches).
 
 ### Stage 4: Grade
 
@@ -694,17 +691,20 @@ python run/cleanup.py --yes    # deletes it
 Sessions (cancelled first if still going), the deployment (stopped first), the package,
 the copy of `od`, then the project if nothing else is left in it. Uploaded files stay. An
 object already gone counts as done, so a rerun finishes an interrupted cleanup. Stage 2b's
-objects are in their own state file:
+objects, and a run without `--sensor-attribution`, are in their own state files:
 
 ```sh
 python run/cleanup.py --state out/operating_point_state.json --yes
-python run/cleanup.py --state out/discover_attr_state.json --yes    # Stage 3b's
+python run/cleanup.py --state out/discover_state.json --yes    # discover.py without --sensor-attribution
 ```
 
 ## Results
 
 Our run on production (2026-11-12), with a member key in a new project. An earlier run on
 another deployment gave the same labels, episodes and grades, with scores within 3×10⁻⁶.
+Stages 2–4 again with `--sensor-attribution` (Dev, 2026-12-07; the outputs in `eval_out/`)
+gave the same labels, episodes and grades, with scores within 0.02, and sensor scores that
+add up to `anomaly_score − 1` within 2×10⁻⁷.
 
 | stage | measure | result |
 |---|---|---|
@@ -729,7 +729,7 @@ another deployment gave the same labels, episodes and grades, with scores within
   the limit.
 - **A description of each episode makes the ranking usable.** Stage 3's summary shows how
   much a "which sensors, and how" view adds to the scores alone. `od`'s own attribution
-  (Stage 3b) agrees on single-sensor episodes and spreads the leak-like ones over several
+  (`--sensor-attribution`) agrees on single-sensor episodes and spreads the leak-like ones over several
   sensors: use it next to the description, not instead of it.
 
 ## Repo layout
@@ -740,9 +740,9 @@ another deployment gave the same labels, episodes and grades, with scores within
 | `od_api.py` | the Lifecycle 2.0 calls, on the official python client |
 | `prep/download.py` | Stage 0 |
 | `prep/preflight_raw.py`, `prep/prepare.py`, `prep/preflight.py` | Stages 1a, 1b, 1c |
-| `run/discover.py` | Stage 2, the platform run (`--sensor-attribution`: Stage 3b's) |
+| `run/discover.py` | Stage 2, the platform run (`--sensor-attribution`: with `od`'s split of each score by sensor) |
 | `run/operating_point.py` | Stage 2b: a review budget as `od`'s `contamination`, pinned and checked on D |
-| `run/review.py`, `run/grade.py` | Stages 3, 3b and 4: post-processing of the agent's output, local |
+| `run/review.py`, `run/grade.py` | Stages 3 and 4: post-processing of the agent's output, local |
 | `run/cleanup.py` | deletes what Stage 2 made |
 | `data/prepared/` | the three files (Stage 1b) |
 | `eval_out/` | every stage's output from the run above |
