@@ -498,8 +498,8 @@ budget to adopt: set yours from the time someone actually has.
 ### Stage 3b (optional): `od`'s own sensor attribution
 
 ```sh
-python run/discover.py --attribution     # a second copy of od, with attribution: true
-python run/review.py --attribution       # Stage 3 on that output, with od's split per episode
+python run/discover.py --sensor-attribution  # a second copy of od, with attribution: true
+python run/review.py --sensor-attribution  # Stage 3 on that output, with od's split per episode
 ```
 
 Stage 3 describes an episode from the data; this asks `od` which sensors made the score.
@@ -566,7 +566,7 @@ It needs a deployment whose `od` has the value: Dev since 2026-12-03 (`GET
 /api/agents/blueprints/od` lists it), not production when this was written. It also needs
 `metric` `l1` or `l2` and per-sensor PCA, `od`'s defaults. A split `od` can't make doesn't
 fail the session: it only posts a warning event (`sensor attribution skipped: …`) and
-leaves the columns empty. `discover.py --attribution` checks the events, that every valid
+leaves the columns empty. `discover.py --sensor-attribution` checks the events, that every valid
 window has its scores, and that they add up, and stops on any of them. Its copy of `od`,
 state and output are its own (`out/discover_attr_state.json`, `eval_out/discover_attr/`),
 so Stage 2's results stay as they are.
@@ -740,7 +740,7 @@ another deployment gave the same labels, episodes and grades, with scores within
 | `od_api.py` | the Lifecycle 2.0 calls, on the official python client |
 | `prep/download.py` | Stage 0 |
 | `prep/preflight_raw.py`, `prep/prepare.py`, `prep/preflight.py` | Stages 1a, 1b, 1c |
-| `run/discover.py` | Stage 2, the platform run (`--attribution`: Stage 3b's) |
+| `run/discover.py` | Stage 2, the platform run (`--sensor-attribution`: Stage 3b's) |
 | `run/operating_point.py` | Stage 2b: a review budget as `od`'s `contamination`, pinned and checked on D |
 | `run/review.py`, `run/grade.py` | Stages 3, 3b and 4: post-processing of the agent's output, local |
 | `run/cleanup.py` | deletes what Stage 2 made |

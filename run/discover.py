@@ -4,7 +4,7 @@
     python run/discover.py                 # every file
     python run/discover.py --files A       # one
     python run/discover.py --rerun         # new sessions even where an output exists
-    python run/discover.py --attribution   # also od's per-sensor split of each score (see below)
+    python run/discover.py --sensor-attribution  # also od's per-sensor split of each score (see below)
 
 Agent Lifecycle 2.0, every object in one project:
   1. project       `Label-Free AD MetroPT quickstart` (reused if it exists)
@@ -18,7 +18,7 @@ Agent Lifecycle 2.0, every object in one project:
 Nothing is trained ahead of time and no label is sent. Ids go to out/discover_state.json,
 so a rerun resumes. Writes eval_out/discover/od-metropt_<file>.csv.
 
---attribution copies od with `attribution: true` (a separate copy, state and output:
+--sensor-attribution copies od with `attribution: true` (a separate copy, state and output:
 out/discover_attr_state.json, eval_out/discover_attr/). Each output then has a
 `sensor_score_<channel>` column per channel: od's split of the window's LOF score by
 sensor, adding up to anomaly_score - 1. It needs a deployment whose od has the value
@@ -134,9 +134,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--files", nargs="+", default=list(FILES), choices=list(FILES))
     ap.add_argument("--rerun", action="store_true", help="new sessions even where an output exists")
-    ap.add_argument("--attribution", action="store_true", help="a copy of od with per-sensor scores, run apart")
+    ap.add_argument("--sensor-attribution", action="store_true", help="a copy of od with per-sensor scores, run apart")
     args = ap.parse_args()
-    if args.attribution:
+    if args.sensor_attribution:
         state, stage = ATTR_STATE, "discover_attr"
         setup(st := read_json(state) if state.exists() else {}, key=f"{BLUEPRINT_KEY}-attr",
               values={**VALUES, "attribution": True}, state=state)
@@ -199,7 +199,7 @@ def main() -> int:
             log(f"{name}: output incomplete after 10 min: {problem}")
             missing.append(name)
             continue
-        if args.attribution and (problem := check_attribution(out, run["session"])):
+        if args.sensor_attribution and (problem := check_attribution(out, run["session"])):
             run["status"] = "failed"
             write_json(state, st)
             log(f"{name}: {problem}")
