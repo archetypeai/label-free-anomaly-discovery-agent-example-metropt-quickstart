@@ -1,3 +1,4 @@
-# The platform calls use only the standard library
+# The platform calls go through the official Archetype AI python client
+archetypeai>=26.12.03.0
 numpy>=1.26
 pandas>=2.1
