@@ -504,12 +504,63 @@ python run/review.py --attribution       # Stage 3 on that output, with od's spl
 
 Stage 3 describes an episode from the data; this asks `od` which sensors made the score.
 With `attribution: true`, each output row gets a `sensor_score_<channel>` column per
-channel. They split the window's score above 1 by sensor, so **they add up to
-`anomaly_score - 1`**: each is the sensor's part of the window's LOF score (its share of
-the window's distances to its neighbours), less that sensor's usual share among those
-neighbours. A sensor's Omega embedding and its 7 statistics count together. A
-sensor can score below zero (it makes the window look *more* ordinary), and does in about
-45% of cells here.
+channel. The first hours of file A (`eval_out/discover_attr/od-metropt_A.csv`):
+
+```
+finish_timestamp,start_timestamp,predicted_label,invalid,anomaly_score,sensor_score_TP2,sensor_score_TP3,sensor_score_H1,sensor_score_DV_pressure,sensor_score_Reservoirs,sensor_score_Oil_temperature,sensor_score_Motor_current
+1585971130.0,1585967540.0,anomaly,false,1.8059084,0.032209296,0.23815094,0.052423444,-0.025869647,0.23817006,0.2436344,0.027189953
+1585974730.0,1585971140.0,normal,false,1.1910661,-0.0061128973,0.015370302,-0.026918203,-0.039162792,0.015721863,0.06869546,0.16347241
+1585978330.0,1585974740.0,normal,false,1.2679695,-0.002929178,0.041540686,0.0024710733,-0.058296237,0.041195408,0.20249116,0.04149658
+```
+
+**How to read a row.**
+
+- **The sensor scores add up to `anomaly_score − 1`, not to the score.** In the first row
+  the seven add up to 0.806, and 1.806 − 1 = 0.806. A score of 1 is LOF's "as dense as its
+  neighbours", nothing unusual; only the part above it is split by sensor.
+- **So divide by `anomaly_score − 1` to read shares.** The first row, 2020-04-04
+  02:32–03:32, flagged at 1.81:
+
+  | sensor | score | share of the 0.806 above 1 |
+  |---|---|---|
+  | `Oil_temperature` | 0.244 | 30% |
+  | `TP3` | 0.238 | 30% |
+  | `Reservoirs` | 0.238 | 30% |
+  | `H1` | 0.052 | 7% |
+  | `TP2` | 0.032 | 4% |
+  | `Motor_current` | 0.027 | 3% |
+  | `DV_pressure` | −0.026 | −3% |
+
+  This hour stands out for its reservoir pressure and its oil temperature, about equally.
+- **Add `TP3` and `Reservoirs`.** They read the same pressure (correlation 0.99999), so
+  `od` can't tell them apart and always gives them the same score: 60% together here.
+- **A negative score pulls the window toward ordinary.** `DV_pressure` makes this hour a
+  little *more* like its neighbours, not less. About 45% of all values here are negative,
+  mostly small ones on ordinary windows.
+- **Read the split on flagged windows.** The second and third rows are `normal` (1.19 and
+  1.27, under 1.5): there is little above 1 to split. It still says what nudged them,
+  `Motor_current` (0.163 of 0.191) and `Oil_temperature` (0.202 of 0.268), but that is
+  a small nudge, not a finding. A row under 1 adds up to a small negative number.
+- **A sensor is its Omega embedding and its 7 statistics together.** The split says which
+  sensor, not whether its shape or its level.
+
+**Why `anomaly_score − 1`.** For a window *p*, `od` first takes each sensor's share of
+*p*'s distances to its K nearest windows (weighted by LOF's reach distance). The shares
+are between 0 and 1 and add up to 1, and every neighbour *o* has its own. Then
+(atai_core, `atai_index/src/detector/mod.rs`, `sensor_contributions`):
+
+```
+sensor_score_s(p) = LOF(p) × share_s(p)  −  mean over neighbours o of share_s(o)
+
+sum over s        = LOF(p) × 1           −  mean over o of 1      =  LOF(p) − 1
+```
+
+The second term is why a sensor that always dominates distances, a noisy one say, doesn't
+dominate every split: a sensor scores high only when it sets *p* apart from its neighbours
+more than it sets them apart from theirs. And with the baseline of 1 taken off, an
+ordinary window has almost nothing to hand out, rather than a whole 1.0 spread over sensors
+that did nothing unusual. Like SHAP values, which add up to the prediction minus a
+baseline: here the baseline is an ordinary window.
 
 It needs a deployment whose `od` has the value: Dev since 2026-12-03 (`GET
 /api/agents/blueprints/od` lists it), not production when this was written. It also needs
