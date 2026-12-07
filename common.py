@@ -54,8 +54,8 @@ def prepared_file(name: str) -> Path:
     return PREPARED / f"metropt_{name}.csv"
 
 
-def output_file(name: str) -> Path:
-    return EVAL_OUT / "discover" / f"od-metropt_{name}.csv"
+def output_file(name: str, stage: str = "discover") -> Path:
+    return EVAL_OUT / stage / f"od-metropt_{name}.csv"
 
 
 def read_json(path: Path) -> dict:

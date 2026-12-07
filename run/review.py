@@ -19,7 +19,11 @@ No label or report is read. For each file:
    robust z (median and interquartile range over the file's valid hours), and how much of
    the time the compressor runs (Motor_current over 1 A) and runs under load (over 5.5 A;
    per the dataset: ~0 A off, ~4 A running offloaded, ~7 A under load). This is a description of
-   the data, not od's reasoning: od does not say which sensors drove a score.
+   the data, not od's reasoning.
+4. When the output has od's split (discover.py --sensor-attribution): which sensors od itself
+   says drove the episode. Its `sensor_score_<channel>` columns split each window's score
+   above 1 by sensor; summed over the episode, each channel's share of that excess is shown,
+   and whether its top channel is the one the description above puts first.
 Writes eval_out/review/review.md and review.json.
 """
 from __future__ import annotations
@@ -73,12 +77,15 @@ def main() -> int:
     ap.add_argument("--episodes-per-week", type=float, metavar="N",
                     help="a review budget: keep the N-a-week top-ranked episodes (replaces --top)")
     args = ap.parse_args()
+    out = EVAL_OUT / "review"
+    agree = []
     md, js = ["# Review: unusual episodes found by the Label-Free Anomaly Discovery Agent", ""], {}
     for name in FILES:
         p = output_file(name)
         if not p.exists():
-            raise SystemExit(f"{rel(p)} missing: run run/discover.py")
+            raise SystemExit(f"{rel(p)} missing: run run/discover.py --sensor-attribution")
         o = pd.read_csv(p)
+        split = all(f"sensor_score_{c}" in o for c in CHANNELS)
         valid = ~o.invalid.astype(str).str.lower().eq("true")
         feats = window_features(name, o)
         base = feats[valid]
@@ -99,8 +106,9 @@ def main() -> int:
                 f"usually the compressor runs {med['motor on']:.0%} of an hour, under load {med['under load']:.0%}."
                 f"{budget}\n")
         print(head.replace("## ", "=== ").replace("\n\n", "\n"))
-        md += [head, "| # | from | to | hours | peak score | running | under load | what stands out (robust z vs the usual hour) |",
-               "|---|---|---|---|---|---|---|---|"]
+        cols = "| # | from | to | hours | peak score | running | under load | what stands out (robust z vs the usual hour) |"
+        md += [head, cols + (" od's attribution (share of score above 1) |" if split else ""),
+               "|---|---|---|---|---|---|---|---|" + ("---|" if split else "")]
         js[name] = []
         for k, e in enumerate(eps[:keep], 1):
             z = ((feats.loc[e].median() - med) / iqr).drop(["motor on", "under load"]).dropna()
@@ -112,12 +120,23 @@ def main() -> int:
                        under_load=round(float(feats.loc[e, "under load"].mean()), 2), stands_out=stand,
                        start_epoch=int(o.start_timestamp[e[0]]), end_epoch=int(o.finish_timestamp[e[-1]]),
                        reviewed=True)
-            js[name].append(row)
             line = (f"{k}. {row['start']} -> {row['end']}  {len(e):2d} h  peak {row['peak']:.2f}  "
                     f"running {row['motor_on']:.0%}, loaded {row['under_load']:.0%}  {stand}")
+            cell = ""
+            if split:
+                a = o.loc[e, [f"sensor_score_{c}" for c in CHANNELS]].sum()
+                a.index = CHANNELS
+                share = (a / a.sum()).sort_values(ascending=False)
+                attr = ", ".join(f"{c} {v:.0%}" for c, v in share[:SHOW].items())
+                row |= dict(attribution={c: round(float(v), 3) for c, v in share.items()},
+                            top_agrees=share.index[0] == top.index[0].split()[0])
+                agree.append(row["top_agrees"])
+                line += f"\n       od: {attr}" + ("" if row["top_agrees"] else "  (top differs)")
+                cell = f" {attr} |"
+            js[name].append(row)
             print("  " + line)
             md.append(f"| {k} | {row['start']} | {row['end']} | {len(e)} | {row['peak']:.2f} | "
-                      f"{row['motor_on']:.0%} | {row['under_load']:.0%} | {stand} |")
+                      f"{row['motor_on']:.0%} | {row['under_load']:.0%} | {stand} |{cell}")
         if len(eps) > keep:
             print(f"  ... {len(eps) - keep} more episodes")
             md.append(f"\n{len(eps) - keep} more episodes in review.json.")
@@ -128,7 +147,11 @@ def main() -> int:
             for k, e in enumerate(eps[keep:], keep + 1)]
         md.append("")
         print()
-    out = EVAL_OUT / "review"
+    if agree:
+        msg = (f"od's top sensor is the description's top channel in {sum(agree)} of {len(agree)} "
+               "reviewed episodes")
+        print(msg)
+        md.append(msg + ".")
     out.mkdir(parents=True, exist_ok=True)
     (out / "review.md").write_text("\n".join(md) + "\n")
     write_json(out / "review.json", js)

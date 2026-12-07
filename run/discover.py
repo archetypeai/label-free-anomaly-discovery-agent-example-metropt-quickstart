@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Stage 2: Discover. Run the Label-Free Anomaly Discovery Agent (`od`) over each file, in batch.
 
-    python run/discover.py                 # every file
-    python run/discover.py --files A       # one
-    python run/discover.py --rerun         # new sessions even where an output exists
+    python run/discover.py --sensor-attribution            # every file, with od's per-sensor split
+    python run/discover.py --sensor-attribution --files A  # one
+    python run/discover.py --sensor-attribution --rerun    # new sessions even where an output exists
+    python run/discover.py                                 # without the split (a deployment without it)
 
 Agent Lifecycle 2.0, every object in one project:
   1. project       `Label-Free AD MetroPT quickstart` (reused if it exists)
@@ -16,6 +17,13 @@ Agent Lifecycle 2.0, every object in one project:
   5. sessions      one per file: od fits LOF on that file's windows and scores the same windows
 Nothing is trained ahead of time and no label is sent. Ids go to out/discover_state.json,
 so a rerun resumes. Writes eval_out/discover/od-metropt_<file>.csv.
+
+--sensor-attribution copies od with `attribution: true` (its own copy and state,
+out/discover_attr_state.json; the same output). Each output then has a
+`sensor_score_<channel>` column per channel: od's split of the window's LOF score by
+sensor, adding up to anomaly_score - 1. It needs a deployment whose od has the value
+(`GET /api/agents/blueprints/od` lists it). A failed split doesn't fail the session, only
+warns and leaves the columns empty, so this run checks both and stops on either.
 """
 from __future__ import annotations
 
@@ -25,6 +33,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -36,6 +45,8 @@ PROJECT = "Label-Free AD MetroPT quickstart"
 BLUEPRINT_KEY = "od-metropt-qs"
 STATE = OUT / "discover_state.json"
 VALUES = {"timestamp_column": "timestamp", "data_columns": CHANNELS, "window_size": WINDOW, "step_size": WINDOW}
+ATTR_STATE = OUT / "discover_attr_state.json"
+ATTR_TOL = 1e-3                                  # per-sensor scores sum to anomaly_score - 1, within f32 rounding
 
 
 def log(msg: str) -> None:
@@ -58,8 +69,12 @@ def setup(st: dict, key: str = BLUEPRINT_KEY, values: dict = VALUES, state: Path
             "od", st["project"], key, name="Label-Free AD MetroPT", overrides={"values": values})["id"]
         st["values"] = values
         write_json(state, st)
+    if st.get("values", values) != values:
+        raise SystemExit(f"{rel(state)} pins other values: run run/cleanup.py --state {rel(state)} --yes "
+                         "and move it aside")
     log(f"blueprint  {st['blueprint']} ({key}: copy of od, window {WINDOW}, step {WINDOW}"
-        + (f", contamination {values['contamination']})" if "contamination" in values else ")"))
+        + (f", contamination {values['contamination']}" if "contamination" in values else "")
+        + (", attribution" if values.get("attribution") else "") + ")")
     # A failed or deleted package never becomes ready: drop it, and the deployment made from it,
     # so this run builds a new one instead of every rerun stopping on it.
     if "package" in st and od_api.status_of(agents.packages.get, st["package"]) in {None, *od_api.TERMINAL_BAD}:
@@ -99,21 +114,49 @@ def check(out: Path, src: Path) -> str:
     return ""
 
 
+def check_attribution(out: Path, session: str) -> str:
+    """Every valid window has a sensor score per channel, and they add up to anomaly_score - 1."""
+    for e in od_api.agents().sessions.get_events(session, limit=100).get("data", []):
+        if "sensor attribution skipped" in str(e):
+            return f"od skipped attribution: {str(e)[:300]}"
+    o = pd.read_csv(out)
+    cols = [f"sensor_score_{c}" for c in CHANNELS]
+    if missing := [c for c in cols if c not in o]:
+        return f"no {', '.join(missing)} in the output"
+    v = o[~o.invalid.astype(str).str.lower().eq("true")]
+    if v[cols].isna().any().any():
+        return f"{int(v[cols].isna().any(axis=1).sum())} valid windows without sensor scores"
+    err = float(np.abs(v[cols].sum(axis=1) - (v.anomaly_score - 1)).max())
+    return f"sensor scores miss anomaly_score - 1 by up to {err:.2g}" if err > ATTR_TOL else ""
+
+
+def has_split(out: Path) -> bool:
+    return any(c.startswith("sensor_score_") for c in pd.read_csv(out, nrows=0).columns)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--files", nargs="+", default=list(FILES), choices=list(FILES))
     ap.add_argument("--rerun", action="store_true", help="new sessions even where an output exists")
+    ap.add_argument("--sensor-attribution", action="store_true",
+                    help="od's per-sensor split of each score (attribution: true), in its own copy of od")
     args = ap.parse_args()
-    st = read_json(STATE) if STATE.exists() else {}
-    setup(st)
+    stage = "discover"
+    if args.sensor_attribution:
+        state = ATTR_STATE
+        setup(st := read_json(state) if state.exists() else {}, key=f"{BLUEPRINT_KEY}-attr",
+              values={**VALUES, "attribution": True}, state=state)
+    else:
+        state = STATE
+        setup(st := read_json(state) if state.exists() else {})
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     runs = st.setdefault("runs", {})
 
     for name in args.files:                      # start every session, then collect
-        src, out = prepared_file(name), output_file(name)
+        src, out = prepared_file(name), output_file(name, stage)
         if not src.exists():
             raise SystemExit(f"{rel(src)} missing: run prep/prepare.py")
-        if out.exists() and not args.rerun and not check(out, src):
+        if out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution:
             log(f"{name}: {rel(out)} already complete (--rerun to redo)")
             continue
         run = runs.get(name, {})
@@ -127,14 +170,14 @@ def main() -> int:
             fid = od_api.upload(src, f"od-metropt-qs-{src.stem}-{stamp}.csv")
             ses = od_api.agents().sessions.create(st["deployment"], source=[fid])["id"]
             runs[name] = run = {"file_id": fid, "session": ses, "started": stamp}
-            write_json(STATE, st)
+            write_json(state, st)
             log(f"{name}: uploaded {fid}, session {ses}")
 
     missing = []
     for name in args.files:
         run = runs.get(name)
-        out, src = output_file(name), prepared_file(name)
-        if not run or (out.exists() and not args.rerun and not check(out, src)):
+        out, src = output_file(name, stage), prepared_file(name)
+        if not run or (out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution):
             continue
         t0 = time.time()
         try:
@@ -144,7 +187,7 @@ def main() -> int:
             run["status"] = od_api.status_of(od_api.agents().sessions.get, run["session"]) or "failed"
             if run["status"] not in od_api.TERMINAL_BAD:
                 run["status"] = "failed"
-            write_json(STATE, st)
+            write_json(state, st)
             log(f"{name}: {e}")
             missing.append(name)
             continue
@@ -158,15 +201,21 @@ def main() -> int:
             time.sleep(15)
         else:                                    # completed, but short: the next run starts a new session
             run["status"] = "incomplete"
-            write_json(STATE, st)
+            write_json(state, st)
             log(f"{name}: output incomplete after 10 min: {problem}")
+            missing.append(name)
+            continue
+        if args.sensor_attribution and (problem := check_attribution(out, run["session"])):
+            run["status"] = "failed"
+            write_json(state, st)
+            log(f"{name}: {problem}")
             missing.append(name)
             continue
         o = pd.read_csv(out)
         inv = o.invalid.astype(str).str.lower().eq("true")
         log(f"{name}: {len(o)} windows, {int(inv.sum())} invalid (cross a gap), "
             f"{int((o.predicted_label == 'anomaly').sum())} over 1.5; {time.time() - t0:.0f} s -> {rel(out)}")
-        write_json(STATE, st)
+        write_json(state, st)
     if missing:
         log(f"{len(missing)} file(s) without a complete output ({', '.join(missing)}): rerun to start new sessions")
         return 1
