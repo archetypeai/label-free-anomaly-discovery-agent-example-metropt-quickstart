@@ -54,9 +54,10 @@
   of the file they are. It needs no reference and learns nothing ahead of time, so it can
   run on the day the data arrives.
 - **The answer** comes in two parts. The agent returns a score and a label for every
-  hour. This example's own code (Stage 3) turns them into a short list of episodes per
-  file, each with its time, length, peak score and what stands out in the sensors:
-  something a person can check.
+  hour, and with `--sensor-attribution` which sensors made the score. This example's own
+  code (Stage 3) turns them into a short list of episodes per file, each with its time,
+  length, peak score, what stands out in the sensors and `od`'s split: something a person
+  can check.
 - **Grading:** Metro do Porto's maintenance reports list four air leaks. We open them only
   in Stage 4, after the review is written, to see what the agent found that the operator
   knew about, and what it found that they didn't.
@@ -143,7 +144,7 @@ Every platform script prints the endpoint and the key's last 4 characters it use
 endpoint can be the bare deployment root or end in `/api`. `od` is available on production
 (`https://platform.u1.archetypeai.app`) as of November 2026.
 
-**On the free trial** (`ATAI_API_ENDPOINT=https://try.archetypeai.app/api`): the Label-Free Anomaly Discovery agent (`od`) is available there too (as of November 2026), so the same commands should work with a free-trial key. This example was measured on production and hasn't been run on the free trial, where an organization runs at most 3 jobs at once and every job stops after 2 hours (see the [OSM quickstart's notes on the free trial](https://github.com/archetypeai/operational-state-monitoring-agent-example-larco-quickstart#on-the-free-trial)), so expect different timings.
+**On the free trial** (`ATAI_API_ENDPOINT=https://try.archetypeai.app/api`): the Label-Free Anomaly Discovery agent (`od`) is available there too (as of November 2026), so the same commands should work with a free-trial key (without `--sensor-attribution` until its `od` lists `attribution`). This example was measured on production and hasn't been run on the free trial, where an organization runs at most 3 jobs at once and every job stops after 2 hours (see the [OSM quickstart's notes on the free trial](https://github.com/archetypeai/operational-state-monitoring-agent-example-larco-quickstart#on-the-free-trial)), so expect different timings.
 
 **Skip to Stage 2.** The three input files are already prepared and in the repo
 (`data/prepared/metropt_{A,B,C}.csv`), so you don't need to download or prepare anything:
@@ -152,6 +153,11 @@ endpoint can be the bare deployment root or end in `/api`. `od` is available on 
 python prep/preflight.py      # optional: check the files against od's rules (Stage 1c)
 python run/discover.py --sensor-attribution   # Stage 2: Discover, with od's split of each score by sensor
 ```
+
+`--sensor-attribution` needs a deployment whose `od` lists `attribution` (`GET
+/api/agents/blueprints/od`): Dev since 2026-12-03, not yet production or the free trial as
+of 2026-12-07. Elsewhere, run `python run/discover.py` without it; every later stage works
+the same, without `od`'s split.
 
 Stages 0–1 are there to show how the files were made, and to rebuild them from the
 original data. Every stage's output from our run is in `eval_out/` too, to read without
@@ -288,11 +294,12 @@ The platform run, on Agent Lifecycle 2.0. Every object lives in one project:
 
 No optimization, no promotion, no fitted model: `od` has nothing to train ahead of time.
 The ids go to `out/discover_attr_state.json` (`out/discover_state.json` without the
-flag), so a rerun resumes, and an output is downloaded
-again until it has a row for every window. A rerun also replaces what can't finish: a failed
-package is deleted and built again, and a session that failed, or whose output stayed short
-for 10 minutes, is ended and gets a new one; the other files go on meanwhile. **Expect**
-(~1.5 min on production, 2026-11-12):
+flag), so a rerun resumes, and an output is downloaded again until it has a row for every
+window. A rerun also replaces what can't finish: a failed package is deleted and built
+again, and a session that failed, or whose output stayed short for 10 minutes, is ended
+and gets a new one; the other files go on meanwhile. **Expect** (~4 min on Dev with
+`--sensor-attribution`, 2026-12-07; ~1.5 min on production without it, 2026-11-12; the
+same lines either way):
 
 ```
 A: 401 windows, 26 invalid (cross a gap), 55 over 1.5
@@ -373,8 +380,8 @@ baseline: here the baseline is an ordinary window.
 **What it needs.** A deployment whose `od` has the value (above). It also needs
 `metric` `l1` or `l2` and per-sensor PCA, `od`'s defaults. A split `od` can't make doesn't
 fail the session: it only posts a warning event (`sensor attribution skipped: …`) and
-leaves the columns empty. `discover.py --sensor-attribution` checks the events, that every valid
-window has its scores, and that they add up, and stops on any of them.
+leaves the columns empty. `discover.py --sensor-attribution` checks the events, that
+every valid window has its scores, and that they add up, and stops on any of them.
 
 #### How the settings were chosen
 
@@ -508,9 +515,10 @@ python run/review.py --episodes-per-week 1   # or: as many as a review budget al
 ```
 
 **Not part of the agent.** This is this example's own post-processing, run on your
-computer: the agent's output is Stage 2's score per window (and its split by sensor), and everything below is built
-from that and the input file. It shows one way to turn the scores into something a person
-can read and act on, e.g. a report for the people who run the machine.
+computer: the agent's output is Stage 2's score per window and its split by sensor, and
+everything below is built from that and the input file. It shows one way to turn the
+scores into something a person can read and act on, e.g. a report for the people who
+run the machine.
 
 Flagged windows that follow each other merge into an **episode**, ranked by its highest
 score. For each, what stands out in the input itself:
@@ -557,10 +565,10 @@ Two kinds of episode stand out, without any label:
 channel, level or spread, which way); `od`'s split says which sensors made its score:
 - **Pressure swings agree.** On those episodes both put `TP3` and `Reservoirs` first,
   with roughly half to four-fifths of the score between them.
-- **On the leak-like episodes `od` spreads the score.** No sensor gets more than about a quarter: the
-  episode is unusual in `TP2`, `H1`, `Motor_current` and the reservoir pressures together.
-  The description's top channel there, `DV_pressure`, gets a small share. Its usual hourly
-  mean barely moves (an interquartile range of ~0.02), so a robust z of +91 says more
+- **On the leak-like episodes `od` spreads the score.** No sensor gets more than about a
+  quarter: the episode is unusual in `TP2`, `H1`, `Motor_current` and the reservoir
+  pressures together. The description's top channel there, `DV_pressure`, is `od`'s top
+  sensor only once, in C's smallest episode (peak 1.58). Its usual hourly mean barely moves (an interquartile range of ~0.02), so a robust z of +91 says more
   about that small spread than about how far the hour is from its neighbours.
 - **`TP3` and `Reservoirs` always get the same share.** They are one pressure read twice
   (correlation 0.99999), so `od` can't tell them apart. Read them as one sensor.
@@ -662,7 +670,8 @@ PRJ=$(curl -s -X POST "$API/projects" -H "$AUTH" -H "Content-Type: application/j
 COLS='["TP2","TP3","H1","DV_pressure","Reservoirs","Oil_temperature","Motor_current"]'
 BLP=$(curl -s -X POST "$API/agents/blueprints/od/copy" -H "$AUTH" -H "Content-Type: application/json" \
   -d "$(jq -n --arg p "$PRJ" --argjson c "$COLS" '{project_id: $p, blueprint_key: "od-by-hand",
-        overrides: {values: {timestamp_column: "timestamp", data_columns: $c, window_size: 360, step_size: 360}}}')" | jq -r .id)
+        overrides: {values: {timestamp_column: "timestamp", data_columns: $c, window_size: 360, step_size: 360,
+                             attribution: true}}}')" | jq -r .id)      # drop attribution where od lacks it
 PKG=$(curl -s -X POST "$API/agents/packages" -H "$AUTH" -H "Content-Type: application/json" \
   -d "{\"blueprint_ids\": [\"$BLP\"], \"target\": {\"kind\": \"platform\"}}" | jq -r .id)
 curl -s "$API/agents/packages/$PKG" -H "$AUTH" | jq -r .status                       # until: ready
@@ -675,7 +684,8 @@ SES=$(curl -s -X POST "$API/agents/sessions" -H "$AUTH" -H "Content-Type: applic
 curl -s "$API/agents/sessions/$SES" -H "$AUTH" | jq '{status, error}'                # until: completed
 REF=$(curl -s "$API/agents/sessions/$SES/results" -H "$AUTH" | jq -r '.data[0] | (.data.ref // .ref)')
 curl -s "$ROOT$REF" -H "$AUTH" -o od-metropt_B.csv                                   # the ref already starts with /api
-sort -t, -k5 -gr od-metropt_B.csv | head -5
+head -1 od-metropt_B.csv | tr , '\n'                                                # the columns: sensor_score_<channel> after the score
+sort -t, -k5 -gr od-metropt_B.csv | head -5                                          # the top 5 hours, each with its split
 ```
 
 File ids are file names, so upload under a new name each time: replacing a file a session
@@ -729,8 +739,9 @@ add up to `anomaly_score − 1` within 2×10⁻⁷.
   the limit.
 - **A description of each episode makes the ranking usable.** Stage 3's summary shows how
   much a "which sensors, and how" view adds to the scores alone. `od`'s own attribution
-  (`--sensor-attribution`) agrees on single-sensor episodes and spreads the leak-like ones over several
-  sensors: use it next to the description, not instead of it.
+  (`--sensor-attribution`) agrees with it on the pressure swings (`TP3` and `Reservoirs`)
+  and spreads the leak-like episodes over several sensors, where the description puts one
+  first: use it next to the description, not instead of it.
 
 ## Repo layout
 
