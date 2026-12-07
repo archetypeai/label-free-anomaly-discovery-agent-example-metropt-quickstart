@@ -40,9 +40,10 @@
   several with a leak's exact signature, including in the file with no reported failure.
 - **In a hurry?** The three input files are already prepared in `data/prepared/`: after
   [Setup](#setup), skip straight to [Stage 2: Discover](#stage-2-discover).
-- **What `od` returns:** a score and a label per window, in batch (no serving); it doesn't
-  say which sensors drove a score. Stage 3, this example's own code, describes each episode
-  from the data instead.
+- **What `od` returns:** a score and a label per window, in batch (no serving). Stage 3,
+  this example's own code, describes each episode from the data. Where `od` has
+  `attribution` (Dev, since 2026-12-03), it also splits each score by sensor:
+  [Stage 3b](#stage-3b-optional-ods-own-sensor-attribution).
 
 ## The scenario
 
@@ -494,6 +495,62 @@ budget to adopt: set yours from the time someone actually has.
 
 **Writes:** `eval_out/review/review.md` (the table a person would read) and `review.json`.
 
+### Stage 3b (optional): `od`'s own sensor attribution
+
+```sh
+python run/discover.py --attribution     # a second copy of od, with attribution: true
+python run/review.py --attribution       # Stage 3 on that output, with od's split per episode
+```
+
+Stage 3 describes an episode from the data; this asks `od` which sensors made the score.
+With `attribution: true`, each output row gets a `sensor_score_<channel>` column per
+channel. They split the window's score above 1 by sensor, so **they add up to
+`anomaly_score - 1`**: each is the sensor's part of the window's LOF score (its share of
+the window's distances to its neighbours), less that sensor's usual share among those
+neighbours. A sensor's Omega embedding and its 7 statistics count together. A
+sensor can score below zero (it makes the window look *more* ordinary), and does in about
+45% of cells here.
+
+It needs a deployment whose `od` has the value: Dev since 2026-12-03 (`GET
+/api/agents/blueprints/od` lists it), not production when this was written. It also needs
+`metric` `l1` or `l2` and per-sensor PCA, `od`'s defaults. A split `od` can't make doesn't
+fail the session: it only posts a warning event (`sensor attribution skipped: …`) and
+leaves the columns empty. `discover.py --attribution` checks the events, that every valid
+window has its scores, and that they add up, and stops on any of them. Its copy of `od`,
+state and output are its own (`out/discover_attr_state.json`, `eval_out/discover_attr/`),
+so Stage 2's results stay as they are.
+
+**Expect** (Dev, 2026-12-07; the labels are Stage 2's, every one, and the scores within
+0.5%; the sums within 2×10⁻⁷):
+
+```
+=== File A: 375 hours scored; 55 flagged (score over 1.5) in 9 episodes; ...
+  1. Sun Apr 12 11:44 -> Sun Apr 12 23:44  12 h  peak 3.88  running 99%, loaded 88%  DV_pressure level +91, TP2 level +22, H1 level -22
+       od: TP3 21%, Reservoirs 21%, H1 13%  (top differs)
+  2. Sat Apr 18 01:15 -> Sun Apr 19 01:15  24 h  peak 3.00  running 100%, loaded 85%  DV_pressure level +101, H1 level -22, TP2 level +20
+       od: TP3 19%, Reservoirs 19%, Oil_temperature 17%  (top differs)
+=== File B: ...
+  1. Wed Jul 15 00:20 -> Wed Jul 15 17:20  17 h  peak 5.25  running 100%, loaded 46%  Motor_current spread -19, H1 level -6, TP2 level +5
+       od: TP2 21%, Motor_current 21%, H1 20%  (top differs)
+  2. Wed Jul 08 17:50 -> Wed Jul 08 19:50   2 h  peak 4.54  running 90%, loaded 38%  TP3 spread +48, Reservoirs spread +48, Reservoirs level -17
+       od: TP3 30%, Reservoirs 30%, H1 13%
+od's top sensor is the description's top channel in 7 of 15 reviewed episodes
+```
+
+How the two views compare:
+- **Pressure swings agree.** On those episodes both put `TP3` and `Reservoirs` first,
+  with roughly half to four-fifths of the score between them.
+- **On the leak-like episodes `od` spreads the score.** No sensor gets more than ~21%: the
+  episode is unusual in `TP2`, `H1`, `Motor_current` and the reservoir pressures together.
+  The description's top channel there, `DV_pressure`, gets a small share. Its usual hourly
+  mean barely moves (an interquartile range of ~0.02), so a robust z of +91 says more
+  about that small spread than about how far the hour is from its neighbours.
+- **`TP3` and `Reservoirs` always get the same share.** They are one pressure read twice
+  (correlation 0.99999), so `od` can't tell them apart. Read them as one sensor.
+
+**Writes:** `eval_out/review_attr/review.md` (with an "od's attribution" column) and
+`review.json` (each episode's shares, and whether the top sensor matches).
+
 ### Stage 4: Grade
 
 ```sh
@@ -590,6 +647,7 @@ objects are in their own state file:
 
 ```sh
 python run/cleanup.py --state out/operating_point_state.json --yes
+python run/cleanup.py --state out/discover_attr_state.json --yes    # Stage 3b's
 ```
 
 ## Results
@@ -619,7 +677,9 @@ another deployment gave the same labels, episodes and grades, with scores within
   hours suit it. A file that is mostly fault would hide the fault from it; Stage 1c prints
   the limit.
 - **A description of each episode makes the ranking usable.** Stage 3's summary shows how
-  much a "which sensors, and how" view adds to the scores alone.
+  much a "which sensors, and how" view adds to the scores alone. `od`'s own attribution
+  (Stage 3b) agrees on single-sensor episodes and spreads the leak-like ones over several
+  sensors: use it next to the description, not instead of it.
 
 ## Repo layout
 
@@ -629,9 +689,9 @@ another deployment gave the same labels, episodes and grades, with scores within
 | `od_api.py` | the Lifecycle 2.0 calls, on the official python client |
 | `prep/download.py` | Stage 0 |
 | `prep/preflight_raw.py`, `prep/prepare.py`, `prep/preflight.py` | Stages 1a, 1b, 1c |
-| `run/discover.py` | Stage 2, the platform run |
+| `run/discover.py` | Stage 2, the platform run (`--attribution`: Stage 3b's) |
 | `run/operating_point.py` | Stage 2b: a review budget as `od`'s `contamination`, pinned and checked on D |
-| `run/review.py`, `run/grade.py` | Stages 3 and 4: post-processing of the agent's output, local |
+| `run/review.py`, `run/grade.py` | Stages 3, 3b and 4: post-processing of the agent's output, local |
 | `run/cleanup.py` | deletes what Stage 2 made |
 | `data/prepared/` | the three files (Stage 1b) |
 | `eval_out/` | every stage's output from the run above |
