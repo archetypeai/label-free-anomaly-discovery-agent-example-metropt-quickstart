@@ -35,6 +35,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import od_api  # noqa: E402
+from archetypeai import ApiError  # noqa: E402
 from common import EVAL_OUT, FILES, NEXT, OUT, epoch, output_file, prepared_file, read_json, rel, write_json  # noqa: E402
 from run.discover import BLUEPRINT_KEY, VALUES, check, log, setup  # noqa: E402
 from run.review import episodes  # noqa: E402
@@ -120,13 +121,12 @@ def main() -> int:
         if "session" not in run or run.get("status") in {*od_api.TERMINAL_BAD, "incomplete"}:
             stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             fid = od_api.upload(src, f"od-metropt-qs-{src.stem}-{stamp}.csv")
-            ses = od_api.request("POST", "/agents/sessions", {
-                "deployment_id": st["deployment"], "connectors": {"source": [{"type": "file", "id": fid}]}})["id"]
+            ses = od_api.agents().sessions.create(st["deployment"], source=[fid])["id"]
             st["run"] = run = {"file_id": fid, "session": ses, "started": stamp}
             write_json(STATE, st)
             log(f"{name}: uploaded {fid}, session {ses}")
         t0 = time.time()
-        od_api.wait(f"/agents/sessions/{run['session']}", {"completed"}, every_s=10, timeout_s=3600,
+        od_api.wait(od_api.agents().sessions.get, run["session"], {"completed"}, every_s=10, timeout_s=3600,
                     label=f"{name}: session {run['session']}")
         DIR.mkdir(parents=True, exist_ok=True)
         for _ in range(40):                      # a completed session can still be writing its output
@@ -171,4 +171,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except ApiError as e:
+        raise SystemExit(f"the platform refused: {e}")

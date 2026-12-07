@@ -132,7 +132,7 @@ tickets that serve the same purpose.
 git clone https://github.com/archetypeai/label-free-anomaly-discovery-agent-example-metropt-quickstart.git
 cd label-free-anomaly-discovery-agent-example-metropt-quickstart
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt          # numpy, pandas; the platform calls use the standard library
+pip install -r requirements.txt          # archetypeai (the official client), numpy, pandas
 [ -f .env ] || cp .env.example .env     # then fill in ATAI_API_KEY and ATAI_API_ENDPOINT
 ```
 
@@ -626,7 +626,7 @@ another deployment gave the same labels, episodes and grades, with scores within
 | path | what it is |
 |---|---|
 | `common.py` | paths, the files' dates, the channels, the reports (read by Stage 4 only) |
-| `od_api.py` | a small standard-library client for the Lifecycle 2.0 calls |
+| `od_api.py` | the Lifecycle 2.0 calls, on the official python client |
 | `prep/download.py` | Stage 0 |
 | `prep/preflight_raw.py`, `prep/prepare.py`, `prep/preflight.py` | Stages 1a, 1b, 1c |
 | `run/discover.py` | Stage 2, the platform run |

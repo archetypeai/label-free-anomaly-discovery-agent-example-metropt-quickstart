@@ -15,24 +15,16 @@ from __future__ import annotations
 
 import argparse
 import sys
-import urllib.error
 from pathlib import Path
+
+from archetypeai import ApiError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import od_api  # noqa: E402
 from common import OUT, read_json, rel, write_json  # noqa: E402
 
 
-def gone(method: str, path: str, body=None) -> bool:
-    """Make a call; True when it worked or the object is already gone (404)."""
-    try:
-        od_api.request(method, path, body, idempotent=True)   # only GET, DELETE, cancel and stop come here
-        return True
-    except SystemExit as e:
-        if " -> 404" in str(e):
-            return True
-        print(f"    {e}")
-        return False
+gone = od_api.gone
 
 
 def main() -> int:
@@ -41,16 +33,16 @@ def main() -> int:
     ap.add_argument("--yes", action="store_true", help="delete; without it, only list")
     args = ap.parse_args()
     st = read_json(args.state)
-    od_api.check_key()
+    agents = od_api.agents()
     if st.get("endpoint") and st["endpoint"] != od_api.root():
         raise SystemExit(f"{rel(args.state)} is for {st['endpoint']}, not {od_api.root()}")
 
     sessions = {r["session"] for r in st.get("runs", {}).values() if r.get("session")}
     if st.get("deployment"):
         try:
-            sessions |= {s["id"] for s in od_api.list_all(f"/agents/sessions?deployment_id={st['deployment']}")
+            sessions |= {s["id"] for s in od_api.list_all(agents.sessions.list, deployment_id=st["deployment"])
                          if s.get("deployment_id", st["deployment"]) == st["deployment"]}
-        except SystemExit:
+        except ApiError:
             pass
     plan = [*(("session", s) for s in sorted(sessions)), ("deployment", st.get("deployment")),
             ("package", st.get("package")), ("blueprint", st.get("blueprint")), ("project", st.get("project"))]
@@ -64,27 +56,31 @@ def main() -> int:
     ok = True
     for kind, oid in plan:
         if kind == "session":
-            s = od_api.request("GET", f"/agents/sessions/{oid}") if gone("GET", f"/agents/sessions/{oid}") else {}
-            if s.get("status") in {"pending", "running", "paused"}:
-                gone("POST", f"/agents/sessions/{oid}/cancel", {})
-            done = gone("DELETE", f"/agents/sessions/{oid}")
+            try:
+                status = od_api.status_of(agents.sessions.get, oid)
+            except ApiError:
+                status = None
+            if status in {"pending", "running", "paused"}:
+                gone(agents.sessions.cancel, oid)
+            done = gone(agents.sessions.delete, oid)
         elif kind == "deployment":
-            gone("POST", f"/agents/deployments/{oid}/stop", {})
-            done = gone("DELETE", f"/agents/deployments/{oid}")
+            if od_api.status_of(agents.deployments.get, oid) not in {None, "stopped", "failed"}:
+                gone(agents.deployments.stop, oid)
+            done = gone(agents.deployments.delete, oid)
         elif kind == "package":
-            done = gone("DELETE", f"/agents/packages/{oid}")
+            done = gone(agents.packages.delete, oid)
         elif kind == "blueprint":
-            done = gone("DELETE", f"/agents/blueprints/{oid}")
+            done = gone(agents.blueprints.delete, oid)
         else:
             try:
-                left = od_api.request("GET", f"/agents/blueprints?project_id={oid}&limit=10")["data"]
-            except SystemExit as e:
+                left = agents.blueprints.list(project_id=oid, limit=10)["data"]
+            except ApiError as e:
                 print(f"    {e}")
                 left = None
             if left:
                 print(f"  kept    project {oid}: it still holds {len(left)} other blueprint(s)")
                 continue
-            done = left is not None and gone("DELETE", f"/projects/{oid}")
+            done = left is not None and gone(od_api.client().projects.delete, oid)
         print(f"  {'deleted' if done else 'FAILED '} {kind} {oid}")
         ok &= done
     if ok:
@@ -94,4 +90,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except ApiError as e:
+        raise SystemExit(f"the platform refused: {e}")
