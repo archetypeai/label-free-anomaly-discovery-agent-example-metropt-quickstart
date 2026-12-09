@@ -21,6 +21,10 @@ from archetypeai import ApiError, ArchetypeAI
 from common import REPO
 
 TERMINAL_BAD = {"failed", "cancelled", "canceled", "stopped"}
+# What a platform call can raise: the platform's refusal or no answer at all (ApiError, and
+# ApiConnectionError, a subclass), or, from clients before 26.12.7.0, a 5xx it gave up on
+# (ValueError) or the network itself.
+ERRORS = (ApiError, ValueError, requests.RequestException)
 
 _LOADED = False
 _CLIENT: ArchetypeAI | None = None
@@ -77,8 +81,18 @@ def agents():
     return client().agents
 
 
+def transient(e: Exception) -> bool:
+    """A failure worth trying again: no answer, or a 5xx the client gave up on; never a 4xx."""
+    if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+        return True
+    if isinstance(e, ApiError):
+        status = getattr(e, "status_code", None)
+        return type(e).__name__ == "ApiConnectionError" or (status is not None and status >= 500)
+    return isinstance(e, ValueError)            # a client before 26.12.7.0 giving up on a 5xx
+
+
 def not_found(e: ApiError) -> bool:
-    """The client's ApiError carries no HTTP status; the platform's error code says 404."""
+    """A 404, read from the platform's error code (clients before 26.12.7.0 carry no HTTP status)."""
     return any(isinstance(x, dict) and x.get("code") == "not_found" for x in getattr(e, "errors", None) or [])
 
 
@@ -128,12 +142,14 @@ def find_blueprint(project_id: str, key: str) -> str | None:
 
 def wait(get, object_id: str, ok: set, every_s: int = 5, timeout_s: int = 1800, label: str = "") -> dict:
     """Poll `get` (e.g. agents().packages.get) until `status` is in `ok`; stop on a terminal failure.
-    A dropped connection, or a 5xx the client gave up on, is polled again."""
+    No answer, or a 5xx the client gave up on, is polled again; a refusal (4xx) is raised."""
     t0, last = time.time(), None
     while time.time() - t0 < timeout_s:
         try:
             obj = get(object_id)
-        except (requests.ConnectionError, requests.Timeout, ValueError):
+        except ERRORS as e:
+            if not transient(e):
+                raise
             time.sleep(every_s)
             continue
         s = obj.get("status")
@@ -178,7 +194,10 @@ def download_result(session_id: str) -> bytes:
         raise SystemExit(f"session {session_id}: no results")
     ref = (res[0].get("data") or res[0])["ref"]
     url = root() + ref if ref.startswith("/api/") else root() + "/api" + ref
-    r = client().files.local.requests_download(url)
+    try:
+        r = client().files.local.requests_download(url)
+    except ApiError as e:                        # 26.12.7.0 raises on a non-200
+        raise SystemExit(f"session {session_id}: result download failed: {e}")
     if r.status_code != 200:
         raise SystemExit(f"session {session_id}: result download -> {r.status_code}: {r.text[:300]}")
     return r.content
