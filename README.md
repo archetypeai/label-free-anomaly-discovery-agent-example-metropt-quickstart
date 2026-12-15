@@ -155,8 +155,8 @@ python run/discover.py --sensor-attribution   # Stage 2: Discover, with od's spl
 ```
 
 `--sensor-attribution` needs a deployment whose `od` lists `attribution` (`GET
-/api/agents/blueprints/od`): Dev since 2026-12-03, not yet production or the free trial as
-of 2026-12-07. Elsewhere, run `python run/discover.py` without it; every later stage works
+/api/agents/blueprints/od`): production as of 2026-12-14. Where it doesn't (the free trial
+hadn't been checked then), run `python run/discover.py` without it; every later stage works
 the same, without `od`'s split.
 
 Stages 0–1 are there to show how the files were made, and to rebuild them from the
@@ -278,7 +278,7 @@ true` in the copy of `od`, and each output row then has a `sensor_score_<channel
 per channel next to the score; [below](#which-sensors-drove-a-score---sensor-attribution)
 is how to read them. The scores and labels are the same as without it. It needs a
 deployment whose `od` has the value: `GET /api/agents/blueprints/od` lists `attribution`
-(on Dev since 2026-12-03). Without it, `python run/discover.py` runs `od` as before, and
+(on production as of 2026-12-14). Without it, `python run/discover.py` runs `od` as before, and
 Stages 3 and 4 work the same, only without `od`'s split.
 
 The platform run, on Agent Lifecycle 2.0. Every object lives in one project:
@@ -297,9 +297,9 @@ The ids go to `out/discover_attr_state.json` (`out/discover_state.json` without 
 flag), so a rerun resumes, and an output is downloaded again until it has a row for every
 window. A rerun also replaces what can't finish: a failed package is deleted and built
 again, and a session that failed, or whose output stayed short for 10 minutes, is ended
-and gets a new one; the other files go on meanwhile. **Expect** (~4 min on Dev with
-`--sensor-attribution`, 2026-12-07; ~1.5 min on production without it, 2026-11-12; the
-same lines either way):
+and gets a new one; the other files go on meanwhile. **Expect** (~4 min on production with
+`--sensor-attribution`, 2026-12-14; ~1.5 min without it, 2026-11-12; the same lines
+either way):
 
 ```
 A: 401 windows, 26 invalid (cross a gap), 55 over 1.5
@@ -527,7 +527,9 @@ file's usual hour, and how much of the time the compressor runs, and runs under 
 `Motor_current`). With `--sensor-attribution` in Stage 2, each episode also gets an `od:`
 line: `od`'s own split, each sensor's share of the episode's score above 1 (its windows'
 `sensor_score_<channel>` added up), and `(top differs)` when its top sensor is not the
-description's. Without it, the `od:` lines are left out. No label or report is read.
+description's. The shares add up to 100%, and one can be negative: that sensor made the
+episode look *more* like its neighbours (`DV_pressure` is −3% in A's episode 3, in
+review.json). Without `--sensor-attribution`, the `od:` lines are left out. No label or report is read.
 **Expect** (the first episodes of each file):
 
 ```
@@ -712,9 +714,10 @@ python run/cleanup.py --state out/discover_state.json --yes    # discover.py wit
 
 Our run on production (2026-11-12), with a member key in a new project. An earlier run on
 another deployment gave the same labels, episodes and grades, with scores within 3×10⁻⁶.
-Stages 2–4 again with `--sensor-attribution` (Dev, 2026-12-07; the outputs in `eval_out/`)
-gave the same labels, episodes and grades, with scores within 0.02, and sensor scores that
-add up to `anomaly_score − 1` within 2×10⁻⁷.
+Stages 2–4 again with `--sensor-attribution` (production, 2026-12-14; the outputs in
+`eval_out/`) gave the same labels, episodes and grades, with scores within 0.02, and sensor
+scores that add up to `anomaly_score − 1` within 2×10⁻⁷. An earlier run with it on another
+deployment gave the same outputs, byte for byte.
 
 | stage | measure | result |
 |---|---|---|

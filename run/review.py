@@ -23,7 +23,8 @@ No label or report is read. For each file:
 4. When the output has od's split (discover.py --sensor-attribution): which sensors od itself
    says drove the episode. Its `sensor_score_<channel>` columns split each window's score
    above 1 by sensor; summed over the episode, each channel's share of that excess is shown,
-   and whether its top channel is the one the description above puts first.
+   and whether its top channel is the one the description above puts first. A share can be
+   negative: that sensor made the episode look more ordinary than its neighbours.
 Writes eval_out/review/review.md and review.json.
 """
 from __future__ import annotations

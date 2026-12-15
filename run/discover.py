@@ -116,9 +116,14 @@ def check(out: Path, src: Path) -> str:
 
 def check_attribution(out: Path, session: str) -> str:
     """Every valid window has a sensor score per channel, and they add up to anomaly_score - 1."""
-    for e in od_api.agents().sessions.get_events(session, limit=100).get("data", []):
-        if "sensor attribution skipped" in str(e):
-            return f"od skipped attribution: {str(e)[:300]}"
+    after = None
+    while True:                                  # every page: the warning comes once, anywhere in them
+        page = od_api.agents().sessions.get_events(session, limit=100, after=after)
+        for e in page.get("data", []):
+            if "sensor attribution skipped" in str(e):
+                return f"od skipped attribution: {str(e)[:300]}"
+        if not (after := page.get("next_cursor")):
+            break
     o = pd.read_csv(out)
     cols = [f"sensor_score_{c}" for c in CHANNELS]
     if missing := [c for c in cols if c not in o]:
@@ -141,7 +146,6 @@ def main() -> int:
     ap.add_argument("--sensor-attribution", action="store_true",
                     help="od's per-sensor split of each score (attribution: true), in its own copy of od")
     args = ap.parse_args()
-    stage = "discover"
     if args.sensor_attribution:
         state = ATTR_STATE
         setup(st := read_json(state) if state.exists() else {}, key=f"{BLUEPRINT_KEY}-attr",
@@ -153,7 +157,7 @@ def main() -> int:
     runs = st.setdefault("runs", {})
 
     for name in args.files:                      # start every session, then collect
-        src, out = prepared_file(name), output_file(name, stage)
+        src, out = prepared_file(name), output_file(name)
         if not src.exists():
             raise SystemExit(f"{rel(src)} missing: run prep/prepare.py")
         if out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution:
@@ -176,7 +180,7 @@ def main() -> int:
     missing = []
     for name in args.files:
         run = runs.get(name)
-        out, src = output_file(name, stage), prepared_file(name)
+        out, src = output_file(name), prepared_file(name)
         if not run or (out.exists() and not args.rerun and not check(out, src) and has_split(out) == args.sensor_attribution):
             continue
         t0 = time.time()
