@@ -3,9 +3,9 @@
 
     python run/cleanup.py           # what would be deleted
     python run/cleanup.py --yes     # delete it
-    python run/cleanup.py --state other_state.json --yes
+    python run/cleanup.py --state out/discover_state.json --yes   # the run without --sensor-attribution
 
-From the ids in out/discover_state.json, in the order each one frees the next: sessions
+From the ids in out/discover_attr_state.json (discover.py --sensor-attribution), in the order each one frees the next: sessions
 (cancelled first if still going; found from the deployment too, so ones this script
 never recorded go as well), the deployment (stopped first), the package, the copy of od,
 then the project if nothing else is left in it. Uploaded files stay. An id already gone
@@ -29,7 +29,7 @@ gone = od_api.gone
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--state", type=Path, default=OUT / "discover_state.json")
+    ap.add_argument("--state", type=Path, default=OUT / "discover_attr_state.json")
     ap.add_argument("--yes", action="store_true", help="delete; without it, only list")
     args = ap.parse_args()
     st = read_json(args.state)
