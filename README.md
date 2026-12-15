@@ -527,7 +527,8 @@ file's usual hour, and how much of the time the compressor runs, and runs under 
 `Motor_current`). With `--sensor-attribution` in Stage 2, each episode also gets an `od:`
 line: `od`'s own split, each sensor's share of the episode's score above 1 (its windows'
 `sensor_score_<channel>` added up), and `(top differs)` when its top sensor is not the
-description's. The shares add up to 100%, and one can be negative: that sensor made the
+description's. A tie for first counts as agreeing (within half a point, as the shares are
+shown): `TP3` and `Reservoirs` split one pressure evenly, and either can be listed first. The shares add up to 100%, and one can be negative: that sensor made the
 episode look *more* like its neighbours (`DV_pressure` is −3% in A's episode 3, in
 review.json). Without `--sensor-attribution`, the `od:` lines are left out. No label or report is read.
 **Expect** (the first episodes of each file):
@@ -542,7 +543,7 @@ review.json). Without `--sensor-attribution`, the `od:` lines are left out. No l
        od: Reservoirs 37%, TP3 37%, Oil_temperature 9%
 === File B: 376 hours scored; 27 flagged in 7 episodes; usually the compressor runs 49% of an hour, under load 11%.
   1. Wed Jul 15 00:20 -> Wed Jul 15 17:20  17 h  peak 5.25  running 100%, loaded 46%  Motor_current spread -19, H1 level -6, TP2 level +5
-       od: TP2 21%, Motor_current 21%, H1 20%  (top differs)
+       od: TP2 21%, Motor_current 21%, H1 20%
   2. Wed Jul 08 17:50 -> Wed Jul 08 19:50   2 h  peak 4.54  running 90%, loaded 38%  TP3 spread +48, Reservoirs spread +48, Reservoirs level -17
        od: TP3 30%, Reservoirs 30%, H1 13%
 === File C: 394 hours scored; 18 flagged in 5 episodes; usually the compressor runs 41% of an hour, under load 9%.
@@ -552,7 +553,7 @@ review.json). Without `--sensor-attribution`, the `od:` lines are left out. No l
        od: H1 25%, DV_pressure 19%, TP2 17%  (top differs)
   3. Fri Mar 06 21:34 -> Fri Mar 06 23:34   2 h  peak 2.67  running 92%, loaded 63%  DV_pressure level +33, H1 level -10, TP2 level +8
        od: H1 27%, TP2 24%, DV_pressure 18%  (top differs)
-od's top sensor is the description's top channel in 7 of 15 reviewed episodes
+od's top sensor is the description's top channel in 8 of 15 reviewed episodes
 ```
 
 Two kinds of episode stand out, without any label:

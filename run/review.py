@@ -68,6 +68,13 @@ def episodes(o: pd.DataFrame) -> list[list[int]]:
     return out + ([cur] if cur else [])
 
 
+def top_agrees(share: pd.Series, channel: str, tol: float = 0.005) -> bool:
+    """Whether `channel` has od's largest share, ties included (within half a point, as the
+    shares are shown): TP3 and Reservoirs, one pressure read twice, split it evenly, and
+    either can be listed first."""
+    return bool(channel in share and share[channel] >= share.iloc[0] - tol)
+
+
 def when(ts: float) -> str:
     return pd.Timestamp(ts, unit="s").strftime("%a %b %d %H:%M")
 
@@ -130,7 +137,7 @@ def main() -> int:
                 share = (a / a.sum()).sort_values(ascending=False)
                 attr = ", ".join(f"{c} {v:.0%}" for c, v in share[:SHOW].items())
                 row |= dict(attribution={c: round(float(v), 3) for c, v in share.items()},
-                            top_agrees=share.index[0] == top.index[0].split()[0])
+                            top_agrees=top_agrees(share, top.index[0].split()[0]))
                 agree.append(row["top_agrees"])
                 line += f"\n       od: {attr}" + ("" if row["top_agrees"] else "  (top differs)")
                 cell = f" {attr} |"

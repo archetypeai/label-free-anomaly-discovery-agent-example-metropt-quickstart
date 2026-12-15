@@ -40,4 +40,4 @@
 | 4 | Mon Mar 09 07:16 | Mon Mar 09 08:16 | 1 | 2.06 | 59% | 47% | DV_pressure level +26, H1 level -6, Oil_temperature spread +6 | TP2 24%, H1 20%, DV_pressure 17% |
 | 5 | Tue Mar 10 07:18 | Tue Mar 10 08:18 | 1 | 1.58 | 72% | 39% | DV_pressure level +17, H1 level -5, TP2 level +4 | DV_pressure 31%, TP2 26%, H1 24% |
 
-od's top sensor is the description's top channel in 7 of 15 reviewed episodes.
+od's top sensor is the description's top channel in 8 of 15 reviewed episodes.
