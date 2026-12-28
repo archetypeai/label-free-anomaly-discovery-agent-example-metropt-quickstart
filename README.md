@@ -1,5 +1,7 @@
 # Label-Free Anomaly Discovery on a metro train's air compressor: quickstart
 
+> **New to Newton?** [Request a free 14-day trial](https://www.archetypeai.io/try-newton?utm_source=github&utm_campaign=free-trial&utm_content=label-free-anomaly-discovery-agent-example-metropt-quickstart&utm_medium=readme) to get an API key. No credit card needed.
+
 > You have three weeks of sensor data from one machine. Nobody has labelled it,
 > and nobody knows whether anything went wrong in it. The **Label-Free Anomaly Discovery
 > Agent** runs over it in batch and scores every hour by how unlike the rest of the file
